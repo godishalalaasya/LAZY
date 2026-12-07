@@ -1,6 +1,12 @@
 import type { AiLessonPlan } from '../lib/aiSchemas'
-import { aiLessonSchema, aiTutorReplySchema } from '../lib/aiSchemas'
-import type { CreateLessonInput } from '../types/lesson'
+import {
+  aiEvaluationSchema,
+  aiHintSchema,
+  aiLessonSchema,
+  aiTutorReplySchema,
+  toAnswerEvaluation,
+} from '../lib/aiSchemas'
+import type { AnswerEvaluation, CreateLessonInput } from '../types/lesson'
 import { supabase } from './supabase'
 
 /**
@@ -99,4 +105,59 @@ export async function generateTutorReply(
   }
 
   return parsed.data.reply
+}
+
+/** Ask for one progressive hint for the current checkpoint. */
+export async function generateHint(
+  lessonId: string,
+  stepNumber: number,
+): Promise<string> {
+  if (!supabase) {
+    throw new Error('AI hints need Supabase. Add your project keys to frontend/.env.')
+  }
+
+  const { data, error } = await supabase.functions.invoke('generate-hint', {
+    body: { lessonId, stepNumber },
+  })
+
+  if (error) {
+    throw new Error(await describeFunctionError(error, 'The tutor could not give a hint.'))
+  }
+
+  const parsed = aiHintSchema.safeParse(data)
+  if (!parsed.success) {
+    throw new Error('The tutor sent a hint in an unexpected format. Please try again.')
+  }
+
+  return parsed.data.hint
+}
+
+/** Evaluate a checkpoint answer and return structured feedback. */
+export async function evaluateAnswer(
+  lessonId: string,
+  stepNumber: number,
+  answer: string,
+): Promise<AnswerEvaluation> {
+  if (!supabase) {
+    throw new Error('Answer checks need Supabase. Add your project keys to frontend/.env.')
+  }
+
+  const { data, error } = await supabase.functions.invoke('evaluate-answer', {
+    body: { lessonId, stepNumber, answer },
+  })
+
+  if (error) {
+    throw new Error(
+      await describeFunctionError(error, 'The tutor could not check that answer.'),
+    )
+  }
+
+  const parsed = aiEvaluationSchema.safeParse(data)
+  if (!parsed.success) {
+    throw new Error(
+      'The tutor sent feedback in an unexpected format. Please try again.',
+    )
+  }
+
+  return toAnswerEvaluation(parsed.data)
 }

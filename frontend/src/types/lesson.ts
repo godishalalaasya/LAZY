@@ -64,3 +64,22 @@ export interface LessonSummary {
   totalSteps: number
   lastOpened: string
 }
+
+export type AnswerVerdict = 'correct' | 'partial' | 'incorrect'
+
+/**
+ * Structured feedback from the `evaluate-answer` function.
+ * The camelCase shape is what the UI uses; the server returns snake_case.
+ */
+export interface AnswerEvaluation {
+  verdict: AnswerVerdict
+  feedback: string
+  hint: string | null
+  followUpQuestion: string | null
+  canAdvance: boolean
+}
+
+/** Evaluation plus the step it belongs to, so it cannot leak onto another step. */
+export interface AnswerEvaluationState extends AnswerEvaluation {
+  stepNumber: number
+}

@@ -9,18 +9,29 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../context/useAuth'
 import ChatPanel from '../components/lesson/ChatPanel'
 import WhiteboardPanel from '../components/lesson/WhiteboardPanel'
+import type { CheckpointAction } from '../components/lesson/CheckpointCard'
 import { buildTutorReply } from '../data/mockLessons'
+import { buildDemoHint, evaluateDemoAnswer } from '../lib/demoTeaching'
+import { formatEvaluationMessage } from '../lib/checkpointMessage'
 import {
   appendMessage,
   loadLesson,
   saveLessonProgress,
 } from '../services/lessonService'
-import { generateTutorReply } from '../services/aiService'
-import type { LessonDetail } from '../types/lesson'
+import {
+  evaluateAnswer,
+  generateHint,
+  generateTutorReply,
+} from '../services/aiService'
+import type {
+  AnswerEvaluation,
+  AnswerEvaluationState,
+  LessonDetail,
+} from '../types/lesson'
 
 type WorkspaceTab = 'board' | 'chat'
 type LoadStatus = 'loading' | 'ready' | 'missing' | 'error'
@@ -32,6 +43,7 @@ function wait(milliseconds: number) {
 
 export default function LessonWorkspace() {
   const { lessonId = '' } = useParams()
+  const navigate = useNavigate()
   const { isDemo } = useAuth()
 
   const [lesson, setLesson] = useState<LessonDetail | null>(null)
@@ -45,8 +57,20 @@ export default function LessonWorkspace() {
   const [pending, setPending] = useState(false)
   const [focusKey, setFocusKey] = useState(0)
 
+  // Phase 5 checkpoint state. Feedback always belongs to one step, so every
+  // navigation clears it instead of letting it appear under the wrong idea.
+  const [evaluation, setEvaluation] = useState<AnswerEvaluationState | null>(null)
+  const [hint, setHint] = useState<string | null>(null)
+  const [checkpointPending, setCheckpointPending] = useState<CheckpointAction | null>(
+    null,
+  )
+  const [checkpointError, setCheckpointError] = useState<string | null>(null)
+
   const lessonRef = useRef<LessonDetail | null>(null)
   const activeTabRef = useRef<WorkspaceTab>('board')
+  // Increments for each hint/evaluation request so a late reply cannot clear a
+  // newer request's loading state or land on another step.
+  const checkpointRequestRef = useRef(0)
 
   // Load once per lesson (and again if the student presses "Try again").
   useEffect(() => {
@@ -58,6 +82,11 @@ export default function LessonWorkspace() {
     setLoadError('')
     setSaveError(null)
     setPending(false)
+    setEvaluation(null)
+    setHint(null)
+    setCheckpointPending(null)
+    setCheckpointError(null)
+    checkpointRequestRef.current += 1
 
     loadLesson(lessonId)
       .then((loaded) => {
@@ -99,6 +128,11 @@ export default function LessonWorkspace() {
     const next: LessonDetail = { ...current, currentStep: stepNumber }
     applyLesson(next)
 
+    // Checkpoint feedback and hints are per step.
+    setEvaluation(null)
+    setHint(null)
+    setCheckpointError(null)
+
     // Optimistic UI: the whiteboard moves instantly, then we save.
     saveLessonProgress(next)
       .then(() => setSaveError(null))
@@ -119,6 +153,149 @@ export default function LessonWorkspace() {
   const discussInChat = () => {
     selectTab('chat')
     setFocusKey((key) => key + 1)
+  }
+
+  /**
+   * Save the checkpoint exchange as two ordinary chat messages.
+   *
+   * The next tutor call reads recent messages, so it will know what the
+   * student answered and what the evaluator said. A save failure must not hide
+   * the feedback already on screen, so it only shows the dismissible banner.
+   */
+  const recordCheckpointExchange = async (
+    targetLessonId: string,
+    answer: string,
+    result: AnswerEvaluation,
+  ) => {
+    try {
+      const studentMessage = await appendMessage(targetLessonId, 'student', answer)
+      const tutorMessage = await appendMessage(
+        targetLessonId,
+        'tutor',
+        formatEvaluationMessage(result),
+      )
+      const current = lessonRef.current
+
+      if (!current || current.id !== targetLessonId) return
+
+      applyLesson({
+        ...current,
+        messages: [...current.messages, studentMessage, tutorMessage],
+      })
+
+      if (activeTabRef.current !== 'chat') setUnread(true)
+    } catch (error) {
+      console.error('Could not save checkpoint feedback:', error)
+      setSaveError('Your answer was checked, but the chat history could not be saved.')
+    }
+  }
+
+  /** Ask the Hint Generator for one nudge on the current checkpoint. */
+  const getHint = () => {
+    if (checkpointPending) return
+
+    const current = lessonRef.current
+    if (!current) return
+
+    const stepNumber = current.currentStep
+    const lessonIdAtRequest = current.id
+    const requestId = checkpointRequestRef.current + 1
+    checkpointRequestRef.current = requestId
+
+    setCheckpointPending('hint')
+    setCheckpointError(null)
+
+    void (async () => {
+      try {
+        let text: string
+
+        if (isDemo) {
+          await wait(700)
+          text = buildDemoHint(current, stepNumber)
+        } else {
+          text = await generateHint(lessonIdAtRequest, stepNumber)
+        }
+
+        const latest = lessonRef.current
+        if (
+          !latest ||
+          latest.id !== lessonIdAtRequest ||
+          latest.currentStep !== stepNumber
+        ) {
+          return
+        }
+
+        setHint(text)
+      } catch (error) {
+        console.error('Could not get a hint:', error)
+        if (lessonRef.current?.id === lessonIdAtRequest) {
+          setCheckpointError(
+            error instanceof Error ? error.message : 'Could not get a hint.',
+          )
+        }
+      } finally {
+        if (checkpointRequestRef.current === requestId) {
+          setCheckpointPending(null)
+        }
+      }
+    })()
+  }
+
+  /** Send the current checkpoint answer to the Question Evaluator. */
+  const checkAnswer = (answer: string) => {
+    if (checkpointPending) return
+
+    const current = lessonRef.current
+    if (!current) return
+
+    const stepNumber = current.currentStep
+    const step = current.steps[stepNumber - 1]
+    if (!step?.checkpointQuestion) return
+
+    const lessonIdAtCheck = current.id
+    const requestId = checkpointRequestRef.current + 1
+    checkpointRequestRef.current = requestId
+
+    setCheckpointPending('evaluate')
+    setCheckpointError(null)
+
+    void (async () => {
+      try {
+        let result: AnswerEvaluation
+
+        if (isDemo) {
+          await wait(800)
+          result = evaluateDemoAnswer(current, stepNumber, answer)
+        } else {
+          result = await evaluateAnswer(lessonIdAtCheck, stepNumber, answer)
+        }
+
+        const latest = lessonRef.current
+        if (
+          !latest ||
+          latest.id !== lessonIdAtCheck ||
+          latest.currentStep !== stepNumber
+        ) {
+          return
+        }
+
+        setEvaluation({ ...result, stepNumber })
+        // The evaluator's own hint replaces any hint requested earlier.
+        setHint(null)
+        void recordCheckpointExchange(lessonIdAtCheck, answer, result)
+      } catch (error) {
+        console.error('Could not check answer:', error)
+        if (lessonRef.current?.id === lessonIdAtCheck) {
+          setCheckpointError(
+            error instanceof Error ? error.message : 'Could not check that answer.',
+          )
+        }
+      } finally {
+        if (checkpointRequestRef.current === requestId) {
+          setCheckpointPending(null)
+        }
+      }
+    })()
   }
 
   const sendMessage = (content: string) => {
@@ -397,6 +574,16 @@ export default function LessonWorkspace() {
           <WhiteboardPanel
             lesson={lesson}
             step={step}
+            evaluation={evaluation}
+            hint={hint}
+            checkpointPending={checkpointPending}
+            checkpointError={checkpointError}
+            onCheckAnswer={checkAnswer}
+            onHint={getHint}
+            onContinue={() => {
+              if (step.step < totalSteps) goToStep(step.step + 1)
+              else navigate('/dashboard')
+            }}
             onPrevious={() => goToStep(step.step - 1)}
             onNext={() => goToStep(step.step + 1)}
             onGoToStep={goToStep}

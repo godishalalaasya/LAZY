@@ -2,17 +2,30 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Lightbulb,
-  MessageCircle,
   PencilRuler,
   Shapes,
 } from 'lucide-react'
 import { modeNames } from '../../data/mock'
-import type { LessonDetail, LessonStep, WhiteboardElement } from '../../types/lesson'
+import type {
+  AnswerEvaluationState,
+  LessonDetail,
+  LessonStep,
+  WhiteboardElement,
+} from '../../types/lesson'
+import CheckpointCard from './CheckpointCard'
+import type { CheckpointAction } from './CheckpointCard'
 
 interface WhiteboardPanelProps {
   lesson: LessonDetail
   step: LessonStep
+  /** Feedback and hints belong to the current step; the page clears them on navigation. */
+  evaluation: AnswerEvaluationState | null
+  hint: string | null
+  checkpointPending: CheckpointAction | null
+  checkpointError: string | null
+  onCheckAnswer: (answer: string) => void
+  onHint: () => void
+  onContinue: () => void
   onPrevious: () => void
   onNext: () => void
   onGoToStep: (step: number) => void
@@ -171,6 +184,13 @@ function WhiteboardElementView({ element }: { element: WhiteboardElement }) {
 export default function WhiteboardPanel({
   lesson,
   step,
+  evaluation,
+  hint,
+  checkpointPending,
+  checkpointError,
+  onCheckAnswer,
+  onHint,
+  onContinue,
   onPrevious,
   onNext,
   onGoToStep,
@@ -224,23 +244,21 @@ export default function WhiteboardPanel({
           </div>
 
           {step.checkpointQuestion ? (
-            <div className="mt-7 rounded-2xl border border-emerald-200 bg-emerald-50/80 p-5">
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.14em] text-emerald-800">
-                <Lightbulb size={15} />
-                Checkpoint
-              </div>
-              <p className="mt-2 text-[15px] font-medium leading-relaxed text-emerald-950">
-                {step.checkpointQuestion}
-              </p>
-              <button
-                type="button"
-                onClick={onDiscuss}
-                className="mt-4 inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:ring-offset-2"
-              >
-                <MessageCircle size={14} />
-                Answer in the chat
-              </button>
-            </div>
+            <CheckpointCard
+              key={step.step}
+              stepNumber={step.step}
+              totalSteps={totalSteps}
+              question={step.checkpointQuestion}
+              mode={lesson.mode}
+              evaluation={evaluation}
+              hint={hint}
+              pending={checkpointPending}
+              error={checkpointError}
+              onCheck={onCheckAnswer}
+              onHint={onHint}
+              onContinue={onContinue}
+              onDiscuss={onDiscuss}
+            />
           ) : (
             <div className="mt-7 rounded-2xl border border-emerald-300 bg-emerald-600 p-5 text-white">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.14em] text-emerald-100">
