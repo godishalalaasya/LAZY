@@ -1,142 +1,240 @@
-# Study.AI — AI Tutor with Whiteboard, Voice and Document Understanding
+<div align="center">
 
-An Ahaboard-inspired AI tutor that **teaches** instead of just answering. Students learn through step-by-step lessons, a visual whiteboard, voice conversation, and their own uploaded notes or textbooks.
+# 🎓 Study.AI
 
-> Solo project · Web + Android (PWA → Capacitor) · Zero-budget, free-tier architecture
+### An AI tutor that teaches, not just answers.
+
+Step-by-step lessons · Visual whiteboard · Voice conversations · Learns from your own notes
+
+![React](https://img.shields.io/badge/React-TypeScript-61DAFB?logo=react&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-646CFF?logo=vite&logoColor=white)
+![Tailwind](https://img.shields.io/badge/Tailwind_CSS-06B6D4?logo=tailwindcss&logoColor=white)
+![Supabase](https://img.shields.io/badge/Supabase-3ECF8E?logo=supabase&logoColor=white)
+![Gemini](https://img.shields.io/badge/Gemini_API-4285F4?logo=google&logoColor=white)
+![PWA](https://img.shields.io/badge/PWA-Android_ready-5A0FC8?logo=pwa&logoColor=white)
+
+</div>
+
+---
+
+## Table of contents
+
+- [What is Study.AI?](#what-is-studyai)
+- [Features](#features)
+- [How a lesson works](#how-a-lesson-works)
+- [Tech stack](#tech-stack)
+- [Architecture](#architecture)
+- [Build tasks](#build-tasks)
+- [Getting started](#getting-started)
+- [Project structure](#project-structure)
+- [Database](#database)
+- [Backend API](#backend-api)
+- [License](#license)
+
+---
+
+## What is Study.AI?
+
+Most AI chat tools hand you the answer. Study.AI is built to make you **understand** it.
+
+It breaks a topic into small steps, explains each one in plain language, draws the maths on a whiteboard, asks you a question, checks your answer and gives hints instead of spoilers. You can talk to it by voice, or upload your own PDFs and textbook photos and learn directly from them.
+
+One codebase runs as a **website**, an **installable app (PWA)** and an **Android app**.
 
 ---
 
 ## Features
 
-| Module | What it does |
+### 🧑‍🏫 AI Tutor
+- Plans a lesson, then teaches one step at a time
+- Checks your understanding with questions after each step
+- Evaluates your answers and corrects misunderstandings politely
+- Gives progressive hints without revealing the solution
+
+### 🖍️ Interactive Whiteboard
+- Renders explanations visually: text, LaTeX equations, graphs and SVG diagrams
+- Step navigation and whiteboard history
+- The AI sends structured instructions, never code, so rendering is safe and predictable
+
+### 📚 Learning Material
+- Upload PDFs or photos of textbook pages
+- Extracts text from digital PDFs and runs OCR on scans
+- Finds the relevant sections for each question and answers with **page references**
+- Lets you correct OCR mistakes before using the text
+
+### 🎙️ Voice Tutor
+- Push-to-talk: speak your question, hear the answer
+- Interrupt the tutor at any time
+- Text input is always available as a fallback
+
+### 📝 Exam Preparation
+- Extracts chapters and topics from your study material
+- Teaches each topic, then generates practice questions
+- Evaluates answers and tracks mastery per topic
+
+### Three learning modes, one teaching engine
+
+| Mode | How it behaves |
 | --- | --- |
-| **AI Tutor** | Plans lessons, explains one step at a time, checks answers, gives hints without revealing solutions |
-| **Whiteboard** | Renders text, LaTeX equations (KaTeX), graphs (Recharts) and SVG diagrams from structured AI output |
-| **Learning Material** | Upload PDFs or photos of textbook pages; text is extracted (PDF.js / Tesseract.js), chunked and retrieved to answer questions with page references |
-| **Voice Tutor** | Push-to-talk using browser Speech Recognition and Speech Synthesis, with a typing fallback |
-| **Exam Prep** | Extracts topics from study material, teaches them, generates quizzes and tracks mastery |
+| **Topic** | Teaches from fundamentals and builds up gradually |
+| **Homework** | Asks for your attempt first, then gives hints |
+| **Exam Prep** | Follows your uploaded syllabus, revises and tests |
 
-### Learning modes
+---
 
-All three modes use the same teaching engine with different instructions:
+## How a lesson works
 
-- **Topic mode** — learn from fundamentals, progress gradually
-- **Homework mode** — student attempts first, tutor gives hints
-- **Exam prep mode** — follows uploaded syllabus, generates revision and tests
+```
+Student asks a question or picks a topic
+            │
+            ▼
+   Lesson Planner creates a step-by-step plan
+            │
+            ▼
+   Teaching Agent explains Step 1  ──►  Whiteboard draws it
+            │
+            ▼
+   Checkpoint question
+            │
+     ┌──────┴───────┐
+  Correct         Stuck / wrong
+     │                │
+ Next step     Hint Generator → try again
+```
+
+Lesson progress is stored separately from chat messages, so you can close the app and resume from the exact step you left.
 
 ---
 
 ## Tech stack
 
-| Layer | Technology |
+| Area | Technology |
 | --- | --- |
-| Frontend | React + TypeScript + Vite + Tailwind CSS |
-| Routing / validation | React Router, Zod |
+| Frontend | React, TypeScript, Vite, Tailwind CSS |
+| Routing and validation | React Router, Zod |
 | Backend | Supabase Edge Functions (TypeScript / Deno) |
-| Database, Auth, Storage | Supabase (PostgreSQL + Row Level Security) |
-| AI | Google Gemini API (free tier, via Google AI Studio) |
-| PDF / OCR | PDF.js (`pdfjs-dist`), Tesseract.js |
-| Math / graphs | KaTeX, Recharts |
+| Database, auth, storage | Supabase (PostgreSQL with Row Level Security) |
+| AI | Google Gemini API (behind a swappable wrapper) |
+| Documents | PDF.js, Tesseract.js |
+| Maths and graphs | KaTeX, Recharts |
 | Whiteboard | SVG + React |
-| Voice | Web Speech API (recognition + synthesis) |
-| Mobile | PWA first, then Capacitor for Android |
-| Hosting | Vercel Hobby (personal use) |
+| Voice | Web Speech API |
+| Mobile | PWA, then Capacitor for Android |
+| Hosting | Vercel |
 
 ---
 
 ## Architecture
 
 ```
-React PWA (Vite)
-   │
-   ├── Supabase Auth ─────────── accounts
-   ├── Supabase Postgres (RLS) ─ lessons, messages, documents, chunks, quizzes, progress
-   ├── Supabase Storage ──────── uploaded materials
-   └── Supabase Edge Functions ─ hold the Gemini API key, run AI prompts
-              │
-              └── Gemini API
+┌───────────────────────────────────────────────┐
+│               React PWA (Vite)                │
+│  Chat · Whiteboard · Voice · File upload      │
+└───────────────┬───────────────────────────────┘
+                │
+┌───────────────▼───────────────────────────────┐
+│            Supabase Edge Functions            │
+│  Lesson planner · Tutor · Evaluator · Hints   │
+│  Document processing · Quiz generation        │
+└───────┬───────────────────────────┬───────────┘
+        │                           │
+┌───────▼────────┐        ┌─────────▼───────────┐
+│  Gemini API    │        │  Supabase           │
+│  (AI engine)   │        │  Postgres · Auth ·  │
+└────────────────┘        │  Storage            │
+                          └─────────────────────┘
 ```
 
-Key design decisions:
+**Design principles**
 
-- **The AI returns structured JSON, never executable code.** The frontend validates it with Zod and renders known element types only.
-- **One model, several structured prompts** (planner, teacher, evaluator, hint generator) instead of multiple agents.
-- **Lesson state is stored separately from chat messages**, so a lesson can resume from a given step.
-- **No vector database in v1.** Retrieval uses PostgreSQL full-text search over document chunks.
-- **API keys never reach the browser.** Gemini calls happen only inside Edge Functions.
+- **Structured output only.** The AI returns JSON that is validated with Zod before anything is displayed.
+- **One model, four prompts.** Planner, teacher, evaluator and hint generator share one model instead of separate agents.
+- **Keys stay on the server.** The Gemini key lives in Supabase secrets and is never sent to the browser.
+- **Swappable AI provider.** All model calls go through one wrapper, so changing provider does not touch the rest of the app.
+- **Simple retrieval first.** Document search uses PostgreSQL full-text search before any vector database is considered.
 
 ---
 
-## Project structure
+## Build tasks
 
-```
-ai-tutor/
-├── frontend/
-│   └── src/
-│       ├── components/   Sidebar, Navbar, ChatWindow, ChatMessage, Whiteboard,
-│       │                 VoiceControls, FileUploader, DocumentViewer
-│       ├── pages/        Home, Dashboard, Lesson, Settings
-│       ├── services/     supabase.ts, lessonService.ts, documentService.ts,
-│       │                 speechRecognition.ts, speechSynthesis.ts
-│       ├── utils/        pdfExtractor.ts, imageOCR.ts, textChunker.ts
-│       ├── types/        lesson.ts
-│       └── App.tsx
-├── supabase/
-│   ├── migrations/       SQL schema + RLS policies
-│   └── functions/        generate-lesson, send-message, evaluate-answer,
-│                         generate-hint, generate-whiteboard, process-document,
-│                         generate-quiz, save-progress
-├── README.md
-└── OPENCODE_PROMPT.md
-```
+The project is built as 12 independent tasks. Each task ends with something you can run and test.
 
----
+### Task 1: Project setup
+Create the React + TypeScript + Vite project, add Tailwind and routing, and build the responsive layout with sidebar and navbar.
+**Result:** a working app shell.
 
-## Database schema
+### Task 2: Lesson screen prototype
+Build the home page, dashboard, lesson creation form, chat panel and whiteboard panel using mock data.
+**Result:** a clickable prototype.
 
-| Table | Key fields |
-| --- | --- |
-| `profiles` | id, username, preferences |
-| `lessons` | id, user_id, title, mode, created_at |
-| `messages` | id, lesson_id, role, content |
-| `documents` | id, user_id, file_path, filename |
-| `document_chunks` | id, document_id, page_number, content |
-| `whiteboard_elements` | id, lesson_id, step_number, element_data |
-| `quizzes` | id, lesson_id, questions |
-| `quiz_attempts` | id, quiz_id, answers, score |
-| `learning_progress` | id, user_id, topic, mastery_level |
+### Task 3: Accounts and database
+Create the Supabase project, schema and security policies. Add signup, login, profiles, saved lessons and stored messages.
+**Result:** persistent student accounts.
 
-Row Level Security is enabled on every table: a student can only access their own data.
+### Task 4: Connect the AI
+Add the Gemini wrapper and the first Edge Functions. Handle conversation history, loading states and errors.
+**Result:** a working AI chat.
+
+### Task 5: Teaching engine
+Add lesson planning, step-by-step explanations, hints, answer evaluation and follow-up questions.
+**Result:** an AI that teaches instead of just answering.
+
+### Task 6: Whiteboard
+Render text, equations, graphs and SVG diagrams from validated AI output, with step navigation and history.
+**Result:** visual explanations.
+
+### Task 7: Learning material
+Upload PDFs and images, extract text, run OCR, split into sections and retrieve relevant parts for answers.
+**Result:** a tutor that understands your notes.
+
+### Task 8: Voice
+Add the microphone interface, speech recognition, spoken answers and interruption handling.
+**Result:** a voice-enabled tutor.
+
+### Task 9: Exam preparation
+Extract topics, build revision plans, generate quizzes, evaluate answers and track progress.
+**Result:** a complete exam prep mode.
+
+### Task 10: Installable web app
+Add the manifest, icons, offline app shell, mobile layouts and microphone permission handling.
+**Result:** an installable PWA.
+
+### Task 11: Android app
+Wrap the PWA with Capacitor, set up permissions and generate a test APK.
+**Result:** an Android build.
+
+### Task 12: Polish and release
+Fix bugs, review security, test AI response quality, improve performance and finish the documentation.
+**Result:** a release-ready project.
 
 ---
 
 ## Getting started
 
-### Prerequisites
+### Requirements
 
-- Node.js LTS, npm, Git
-- A free [Supabase](https://supabase.com) account
-- A free Gemini API key from [Google AI Studio](https://aistudio.google.com)
-- Supabase CLI (`npm install -g supabase` or use `npx supabase`)
+- Node.js (LTS), npm and Git
+- A [Supabase](https://supabase.com) account
+- A Gemini API key from [Google AI Studio](https://aistudio.google.com)
 
 ### 1. Clone and install
 
 ```bash
-git clone https://github.com/<your-username>/ai-tutor.git
-cd ai-tutor/frontend
+git clone https://github.com/<your-username>/study-ai.git
+cd study-ai/frontend
 npm install
 ```
 
-### 2. Configure environment variables
+### 2. Add environment variables
 
 Create `frontend/.env`:
 
-```
+```env
 VITE_SUPABASE_URL=your-project-url
 VITE_SUPABASE_ANON_KEY=your-anon-key
 ```
 
-Set the Gemini key as a **Supabase secret** (never in frontend code):
+Store the Gemini key as a Supabase secret:
 
 ```bash
 npx supabase secrets set GEMINI_API_KEY=your-gemini-key
@@ -149,24 +247,21 @@ npx supabase link --project-ref <your-project-ref>
 npx supabase db push
 ```
 
-### 4. Deploy Edge Functions
+### 4. Deploy the backend functions
 
 ```bash
-npx supabase functions deploy generate-lesson
-# repeat for the other functions, or deploy all with:
 npx supabase functions deploy
 ```
 
-### 5. Run the app
+### 5. Start the app
 
 ```bash
-cd frontend
 npm run dev
 ```
 
----
+Open the URL shown in your terminal.
 
-## Android build (later)
+### Build for Android
 
 ```bash
 npm install @capacitor/core @capacitor/cli @capacitor/android
@@ -177,55 +272,97 @@ npx cap sync
 npx cap open android
 ```
 
-Requires Android Studio and an Android SDK. Test the PWA thoroughly before this step.
+Requires Android Studio and the Android SDK.
 
 ---
 
-## Roadmap
+## Project structure
 
-- [ ] Week 1 — Project setup, dashboard shell
-- [ ] Week 2 — Lesson screen, clickable prototype with mock data
-- [ ] Week 3 — Supabase auth, database, saved lessons
-- [ ] Week 4 — Gemini integration via Edge Function
-- [ ] Week 5 — Teaching engine (steps, hints, evaluation)
-- [ ] Week 6 — Interactive whiteboard
-- [ ] Week 7 — PDF and image processing, OCR, retrieval
-- [ ] Week 8 — Voice interaction
-- [ ] Week 9 — Exam preparation and quizzes
-- [ ] Week 10 — PWA and mobile optimisation
-- [ ] Week 11 — Android app with Capacitor
-- [ ] Week 12 — Testing, security, documentation
-
----
-
-## Free-tier limitations
-
-- **Gemini free tier:** model availability and rate limits change, and free-tier data may be used to improve Google products. **Do not upload private or sensitive documents.**
-- **Supabase Free:** about 500 MB database and 1 GB file storage; inactive projects may be paused.
-- **Vercel Hobby:** for personal, non-commercial use.
-- **Browser speech APIs:** support varies across browsers and Android devices and may use a remote service. A text input is always available.
-- **OCR:** may misread equations, so students can edit extracted text before using it.
-
-Check each provider's current terms before relying on these limits.
+```
+study-ai/
+├── frontend/
+│   └── src/
+│       ├── components/    Sidebar, Navbar, ChatWindow, ChatMessage,
+│       │                  Whiteboard, VoiceControls, FileUploader, DocumentViewer
+│       ├── pages/         Home, Dashboard, Lesson, Settings
+│       ├── services/      supabase, lessonService, documentService,
+│       │                  speechRecognition, speechSynthesis
+│       ├── utils/         pdfExtractor, imageOCR, textChunker
+│       ├── types/         lesson.ts
+│       └── App.tsx
+├── supabase/
+│   ├── migrations/        Database schema and security policies
+│   └── functions/         Edge Functions (see Backend API)
+├── README.md
+└── OPENCODE_PROMPT.md
+```
 
 ---
 
-## Security checklist
+## Database
 
-- [x] Gemini key and Supabase service-role key stay server-side only
-- [x] Row Level Security on all tables
-- [x] File type and size validation on uploads
-- [x] AI output validated with Zod before rendering
-- [x] `.env` files listed in `.gitignore`
+| Table | Purpose |
+| --- | --- |
+| `profiles` | Student account details and preferences |
+| `lessons` | Lessons with mode, subject and current step |
+| `messages` | Chat history for each lesson |
+| `documents` | Uploaded files |
+| `document_chunks` | Searchable text sections with page numbers |
+| `whiteboard_elements` | Whiteboard content for each lesson step |
+| `quizzes` | Generated practice questions |
+| `quiz_attempts` | Student answers and scores |
+| `learning_progress` | Mastery level for each topic |
+
+Row Level Security is enabled on every table, so each student can only see their own data.
 
 ---
 
-## Screenshots
+## Backend API
 
-_Add screenshots of the dashboard, lesson screen, whiteboard and mobile view here._
+| Function | Purpose |
+| --- | --- |
+| `generate-lesson` | Creates a lesson plan |
+| `send-message` | Handles student questions |
+| `evaluate-answer` | Checks student answers |
+| `generate-hint` | Gives a clue without the answer |
+| `generate-whiteboard` | Produces visual instructions |
+| `process-document` | Processes uploaded documents |
+| `generate-quiz` | Creates practice questions |
+| `save-progress` | Saves learning progress |
+
+**Example request to `generate-lesson`**
+
+```json
+{
+  "mode": "topic",
+  "subject": "Mathematics",
+  "topic": "Double Integration",
+  "difficulty": "beginner"
+}
+```
+
+**Example response (shortened)**
+
+```json
+{
+  "title": "Understanding Double Integration",
+  "steps": [
+    {
+      "step": 1,
+      "title": "From single to double integrals",
+      "explanation": "A single integral adds up thin slices along a line...",
+      "elements": [
+        { "type": "text", "content": "Integration is the reverse of differentiation." },
+        { "type": "equation", "content": "\\int x^2\\,dx = \\frac{x^3}{3} + C" }
+      ],
+      "checkpoint_question": "What is the integral of 2x?"
+    }
+  ]
+}
+```
 
 ---
 
 ## License
 
-MIT — see `LICENSE`.
+Released under the MIT License. See the `LICENSE` file for details.
