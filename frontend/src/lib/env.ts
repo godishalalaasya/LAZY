@@ -16,9 +16,16 @@ export const supabaseAnonKey = rawKey.trim()
  * True only when real values are present. The placeholders from
  * `.env.example` keep it false, which puts the app into demo mode instead of
  * crashing when Supabase is not set up yet.
+ *
+ * `http://localhost` is allowed so the optional local Supabase stack
+ * (`npx supabase start`) can be used for testing Edge Functions.
  */
+const isLocalSupabase = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/.test(
+  supabaseUrl,
+)
+
 export const isSupabaseConfigured =
-  supabaseUrl.startsWith('https://') &&
+  (supabaseUrl.startsWith('https://') || isLocalSupabase) &&
   !supabaseUrl.includes('your-project-ref') &&
   supabaseAnonKey.length > 20 &&
   !supabaseAnonKey.includes('your-anon-key')

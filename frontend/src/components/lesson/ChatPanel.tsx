@@ -1,5 +1,6 @@
 import { Send, Sparkles } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { useAuth } from '../../context/useAuth'
 import type { ChatMessage } from '../../types/lesson'
 
 interface ChatPanelProps {
@@ -31,6 +32,7 @@ export default function ChatPanel({
   focusKey,
   active,
 }: ChatPanelProps) {
+  const { isDemo } = useAuth()
   const [draft, setDraft] = useState('')
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const endRef = useRef<HTMLDivElement>(null)
@@ -67,7 +69,9 @@ export default function ChatPanel({
         </span>
         <div className="min-w-0">
           <p className="text-sm font-semibold text-slate-900">Study.AI tutor</p>
-          <p className="text-[11px] text-slate-500">Mock replies · saved with your lesson</p>
+          <p className="text-[11px] text-slate-500">
+            {isDemo ? 'Mock replies · demo mode' : 'Gemini tutor · saved with your lesson'}
+          </p>
         </div>
         <span className="ml-auto hidden rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-emerald-700 sm:inline">
           Online
@@ -176,7 +180,9 @@ export default function ChatPanel({
             </button>
           </div>
           <p className="mt-2 px-1 text-[10px] text-slate-400">
-            Enter to send · Shift + Enter for a new line. Replies are simulated.
+            {isDemo
+              ? 'Enter to send · Shift + Enter for a new line. Replies are simulated.'
+              : 'Enter to send · Shift + Enter for a new line. The tutor uses your recent messages as context.'}
           </p>
         </form>
       </div>

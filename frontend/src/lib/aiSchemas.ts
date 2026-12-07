@@ -1,0 +1,53 @@
+import { z } from 'zod'
+import type { LessonStep, WhiteboardElement } from '../types/lesson'
+
+/**
+ * Validation for the JSON returned by the `generate-lesson` and
+ * `send-message` Edge Functions.
+ *
+ * The Edge Functions validate their own output too. This second check is not
+ * redundant: it protects the app if the function is changed, cached or served
+ * from an older deployment, and it gives us a typed value to save.
+ */
+
+export const aiWhiteboardElementSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('text'), content: z.string().min(1) }),
+  z.object({ type: z.literal('equation'), content: z.string().min(1) }),
+  z.object({ type: z.literal('graph'), data: z.array(z.number()).min(2) }),
+  z.object({ type: z.literal('diagram'), shape: z.string().min(1) }),
+])
+
+export const aiLessonSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  steps: z
+    .array(
+      z.object({
+        step: z.number().int(),
+        title: z.string().trim().min(1).max(200),
+        explanation: z.string().trim().min(1).max(4000),
+        elements: z.array(aiWhiteboardElementSchema).min(1),
+        // The AI contract uses snake_case; the app type uses camelCase.
+        checkpoint_question: z.string().max(500).nullable().optional(),
+      }),
+    )
+    .min(3)
+    .max(8),
+})
+
+export const aiTutorReplySchema = z.object({
+  reply: z.string().trim().min(1).max(4000),
+})
+
+export type AiLessonPlan = z.infer<typeof aiLessonSchema>
+
+/** Convert the AI contract into the shape stored in `lessons.lesson_state`. */
+export function toLessonSteps(plan: AiLessonPlan): LessonStep[] {
+  return plan.steps.map((step, index) => ({
+    // Normalise numbering: the AI can repeat or skip step numbers.
+    step: index + 1,
+    title: step.title,
+    explanation: step.explanation,
+    elements: step.elements as WhiteboardElement[],
+    checkpointQuestion: step.checkpoint_question?.trim() || null,
+  }))
+}

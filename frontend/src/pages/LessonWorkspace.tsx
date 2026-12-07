@@ -19,6 +19,7 @@ import {
   loadLesson,
   saveLessonProgress,
 } from '../services/lessonService'
+import { generateTutorReply } from '../services/aiService'
 import type { LessonDetail } from '../types/lesson'
 
 type WorkspaceTab = 'board' | 'chat'
@@ -145,13 +146,23 @@ export default function LessonWorkspace() {
           })
         }
 
-        // Mock thinking pause. Phase 4 replaces this with `send-message`.
-        await wait(900)
-
+        // Generate the tutor's reply: Gemini when configured, mock in demo mode.
         const latest = lessonRef.current
         if (!latest || latest.id !== lessonIdAtSend) return
 
-        const reply = buildTutorReply(latest, content)
+        let reply: string
+        if (isDemo) {
+          // A short pause makes the mock tutor feel like it is thinking.
+          await wait(900)
+          const afterWait = lessonRef.current
+          if (!afterWait || afterWait.id !== lessonIdAtSend) return
+          reply = buildTutorReply(afterWait, content)
+        } else {
+          // The Edge Function loads the lesson and recent chat with RLS, then
+          // asks Gemini to write the next teaching reply.
+          reply = await generateTutorReply(lessonIdAtSend, content)
+        }
+
         const tutorMessage = await appendMessage(lessonIdAtSend, 'tutor', reply)
         const afterReply = lessonRef.current
 

@@ -236,17 +236,12 @@ VITE_SUPABASE_ANON_KEY=your-anon-key
 
 If you skip this step the app still runs in **demo mode** — no accounts, and lessons only last for the current browser tab. That is useful for reviewing the UI before creating a Supabase project.
 
-Store the Gemini key as a Supabase secret (needed from Phase 4):
-
-```bash
-npx supabase secrets set GEMINI_API_KEY=your-gemini-key
-```
-
 ### 3. Set up the database
 
 The Phase 3 migration creates `profiles`, `lessons` and `messages` with Row Level Security. You can paste it into the Supabase **SQL Editor**, or use the CLI:
 
 ```bash
+npx supabase init          # once, creates supabase/config.toml
 npx supabase link --project-ref <your-project-ref>
 npx supabase db push
 ```
@@ -255,9 +250,31 @@ Full instructions, auth settings and a policy walkthrough: [`supabase/README.md`
 
 ### 4. Deploy the backend functions
 
+If you used the SQL Editor for step 3, run the CLI setup once first:
+
 ```bash
-npx supabase functions deploy
+npx supabase init
+npx supabase link --project-ref <your-project-ref>
 ```
+
+Store the Gemini key as a server-side secret, then deploy the two functions:
+
+```bash
+npx supabase secrets set GEMINI_API_KEY=your-gemini-key
+npx supabase functions deploy generate-lesson
+npx supabase functions deploy send-message
+```
+
+The model defaults to `gemini-2.5-flash`; override it with an optional secret:
+
+```bash
+npx supabase secrets set GEMINI_MODEL=gemini-2.5-flash
+```
+
+Each function verifies the student's Supabase token before calling Gemini, so
+they must be deployed normally (JWT verification stays on). Full instructions,
+local testing and the request/response contracts are in
+[`supabase/README.md`](./supabase/README.md).
 
 ### 5. Start the app
 
@@ -292,13 +309,13 @@ study-ai/
 │       ├── context/       AuthProvider, auth context, useAuth hook
 │       ├── pages/         Home, Dashboard, LessonWorkspace, NewLesson,
 │       │                  Settings, Auth (login + signup)
-│       ├── services/      supabase, authService, lessonService
-│       ├── lib/           env, lessonState schemas, demo store, date helpers
+│       ├── services/      supabase, aiService, authService, lessonService
+│       ├── lib/           env, AI/lesson Zod schemas, demo store, date helpers
 │       ├── types/         lesson, profile and database row types
 │       └── App.tsx
 ├── supabase/
 │   ├── migrations/        Database schema and security policies
-│   ├── functions/         Edge Functions (from Phase 4)
+│   ├── functions/         Shared helpers + generate-lesson, send-message
 │   └── README.md          Supabase setup guide
 ├── README.md
 └── AGENTS.md
@@ -340,6 +357,9 @@ exact step.
 | `process-document` | Processes uploaded documents |
 | `generate-quiz` | Creates practice questions |
 | `save-progress` | Saves learning progress |
+
+Phase 4 ships `generate-lesson` and `send-message`. Every function checks the
+student's token first, so only signed-in users can call the AI.
 
 **Example request to `generate-lesson`**
 

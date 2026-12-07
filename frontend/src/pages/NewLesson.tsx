@@ -103,7 +103,7 @@ const howItWorks = [
   },
   {
     title: 'Stop and resume anytime',
-    text: 'Your current step is saved for the rest of the session.',
+    text: 'Your current step is saved to your account as you go.',
   },
 ]
 
@@ -425,7 +425,7 @@ export default function NewLesson() {
               {submitting ? (
                 <>
                   <LoaderCircle size={16} className="animate-spin" />
-                  Saving your lesson…
+                  Planning your lesson…
                 </>
               ) : (
                 <>
@@ -441,6 +441,13 @@ export default function NewLesson() {
               Cancel
             </Link>
           </div>
+
+          {submitting && !isDemo && (
+            <p className="mt-3 text-xs leading-relaxed text-slate-500">
+              Gemini is planning your lesson and saving it to your account. This
+              usually takes 10–30 seconds.
+            </p>
+          )}
         </form>
 
         <aside className="space-y-4">
@@ -499,12 +506,12 @@ export default function NewLesson() {
 
           <div className="rounded-2xl border border-slate-200 bg-white p-4">
             <p className="text-xs font-semibold text-slate-700">
-              {isDemo ? 'Demo mode' : 'Saved to your account'}
+              {isDemo ? 'Demo mode' : 'Powered by Gemini'}
             </p>
             <p className="mt-1 text-xs leading-relaxed text-slate-500">
               {isDemo
-                ? 'Lessons stay in this browser tab. Add your Supabase URL and anon key to frontend/.env to save lessons to an account.'
-                : 'Your lesson and chat history are stored in Supabase. AI-generated content arrives in Phase 4.'}
+                ? 'Lessons stay in this browser tab. Add your Supabase URL and anon key to frontend/.env to use real AI lessons.'
+                : 'The Lesson Planner writes your steps. Chat replies use your recent conversation as context, and both are saved to your account.'}
             </p>
           </div>
         </aside>

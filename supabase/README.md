@@ -1,6 +1,6 @@
-# Supabase setup — Phase 3
+# Supabase setup — Phases 3 & 4
 
-This folder holds the database migrations and (from Phase 4) Edge Functions.
+This folder holds the database migrations and the Gemini-backed Edge Functions.
 
 Phase 3 adds three tables, all protected by Row Level Security:
 
@@ -67,6 +67,83 @@ Restart `npm run dev` after changing `.env`.
 
 > The anon key is safe in the browser **because RLS is enabled**. Never put the
 > service-role key in the frontend — it bypasses RLS.
+
+---
+
+## 4. Deploy the AI functions
+
+Phase 4 adds two Edge Functions:
+
+| Function | Purpose |
+| --- | --- |
+| `generate-lesson` | Turns the form (mode, subject, topic, difficulty) into a 3–6 step lesson plan |
+| `send-message` | Loads the lesson and recent chat, then writes the tutor's next reply |
+
+Both run on Deno, verify the caller's Supabase token, and call Gemini only from
+the server. The key is never sent to the browser.
+
+### Add the Gemini secret
+
+Get a free key from [Google AI Studio](https://aistudio.google.com) → **API
+keys**, then run this from the repository root:
+
+```bash
+npx supabase link --project-ref <your-project-ref>
+npx supabase secrets set GEMINI_API_KEY=your-gemini-key
+```
+
+The wrapper defaults to `gemini-2.5-flash`. To use another free-tier model:
+
+```bash
+npx supabase secrets set GEMINI_MODEL=gemini-2.5-flash
+```
+
+### Deploy
+
+```bash
+npx supabase functions deploy generate-lesson
+npx supabase functions deploy send-message
+```
+
+Keep JWT verification on (the default). The frontend sends the student's access
+token with `supabase.functions.invoke`, and `_shared/auth.ts` checks it before
+any Gemini call. This means a signed-out visitor cannot spend your quota.
+
+### Test locally (optional)
+
+Local serving needs [Docker](https://www.docker.com/) and the Supabase CLI.
+If you have not used the CLI yet, run `npx supabase init` once.
+
+```bash
+cp supabase/functions/.env.example supabase/functions/.env
+# edit supabase/functions/.env and paste your key
+npx supabase start
+npx supabase functions serve --env-file supabase/functions/.env
+```
+
+`supabase/functions/.env` is ignored by Git. Never commit it.
+
+### What the functions return
+
+`generate-lesson` returns the lesson contract from `AGENTS.md`; `send-message`
+returns `{ "reply": "..." }`. Both helpers in `_shared/llm.ts` strip markdown
+fences, validate the JSON with Zod, and retry once before showing a friendly
+error. The frontend validates the response again in
+`frontend/src/lib/aiSchemas.ts`, so a malformed reply can never reach the
+database or the whiteboard.
+
+If Gemini returns 429 (free-tier rate limit), the app shows “The AI is busy
+right now” and the student can try again. That is expected on a busy free tier.
+
+### Errors you may see
+
+| Message | Likely fix |
+| --- | --- |
+| “The AI is not configured yet” | Set the `GEMINI_API_KEY` secret, then redeploy or restart `functions serve` |
+| “The AI key was rejected” | The key is wrong or was deleted; create a new one |
+| “The AI rejected the request” | `GEMINI_MODEL` is not a valid model name |
+| “The AI took too long” | Retry; the function gives up after 45 seconds |
+| “Please sign in to use the AI tutor” | The session expired — sign in again |
 
 ---
 
