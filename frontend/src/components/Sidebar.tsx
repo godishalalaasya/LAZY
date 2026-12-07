@@ -64,7 +64,7 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
 
       <div className="px-4 pt-4">
         <Link
-          to="/dashboard"
+          to="/lessons/new"
           onClick={onClose}
           className="flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400"
         >

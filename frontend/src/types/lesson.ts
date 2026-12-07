@@ -1,11 +1,57 @@
 /**
  * Shared lesson types.
  *
- * Phase 1 only uses these for mock data. Later phases will extend them to
- * match the JSON returned by the AI and the rows stored in Supabase.
+ * Phase 1 used these for mock dashboard data. Phase 2 extends them so the
+ * lesson prototype can hold a full lesson, its whiteboard steps and chat.
+ * Later phases will map them to the JSON returned by the AI and Supabase rows.
  */
 
 export type LearningMode = 'topic' | 'homework' | 'exam'
+
+export type Difficulty = 'beginner' | 'intermediate' | 'advanced'
+
+/** A single item the whiteboard knows how to draw. */
+export type WhiteboardElement =
+  | { type: 'text'; content: string }
+  | { type: 'equation'; content: string }
+  | { type: 'graph'; data: number[] }
+  | { type: 'diagram'; shape: string }
+
+export interface LessonStep {
+  /** 1-based step number, matching the AI contract. */
+  step: number
+  title: string
+  explanation: string
+  elements: WhiteboardElement[]
+  checkpointQuestion: string | null
+}
+
+export interface ChatMessage {
+  id: string
+  role: 'student' | 'tutor'
+  content: string
+  createdAt: string
+}
+
+export interface LessonDetail {
+  id: string
+  title: string
+  subject: string
+  topic: string
+  mode: LearningMode
+  difficulty: Difficulty
+  /** 1-based index of the current step. */
+  currentStep: number
+  steps: LessonStep[]
+  messages: ChatMessage[]
+}
+
+export interface CreateLessonInput {
+  subject: string
+  topic: string
+  mode: LearningMode
+  difficulty: Difficulty
+}
 
 export interface LessonSummary {
   id: string

@@ -1,14 +1,14 @@
 import { Play, Sparkles, TrendingUp } from 'lucide-react'
 import { useState } from 'react'
-import ComingSoonDialog from '../components/ComingSoonDialog'
+import { Link } from 'react-router-dom'
 import {
   dashboardStats,
   modeNames,
-  recentLessons,
   topicMastery,
   weeklyActivity,
   type DashboardStat,
 } from '../data/mock'
+import { getLessonSummaries } from '../lib/lessonStore'
 import type { LearningMode } from '../types/lesson'
 
 const toneStyles: Record<DashboardStat['tone'], string> = {
@@ -38,9 +38,9 @@ const todayLabel = new Intl.DateTimeFormat('en-GB', {
 }).format(new Date())
 
 export default function Dashboard() {
-  const [dialogOpen, setDialogOpen] = useState(false)
-
-  const featured = recentLessons[0]
+  // Read once per visit; a lesson finish or new chat remounts this page.
+  const [lessons] = useState(getLessonSummaries)
+  const featured = lessons[0]
   const bestDay = weeklyActivity.reduce((best, day) =>
     day.minutes > best.minutes ? day : best,
   )
@@ -117,14 +117,13 @@ export default function Dashboard() {
                 </span>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setDialogOpen(true)}
+              <Link
+                to={`/lessons/${featured.id}`}
                 className="mt-6 inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-emerald-50 focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-slate-950"
               >
-                Resume lesson
+                {featured.progress >= 100 ? 'Review lesson' : 'Resume lesson'}
                 <Play size={15} fill="currentColor" />
-              </button>
+              </Link>
             </div>
           </section>
 
@@ -140,12 +139,12 @@ export default function Dashboard() {
                 </p>
               </div>
               <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">
-                {recentLessons.length} active
+                {lessons.length} active
               </span>
             </div>
 
             <ul className="mt-5 divide-y divide-slate-100">
-              {recentLessons.map((lesson) => (
+              {lessons.map((lesson) => (
                 <li
                   key={lesson.id}
                   className="flex items-center gap-3 py-4 first:pt-0 last:pb-0 sm:gap-4"
@@ -179,14 +178,13 @@ export default function Dashboard() {
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setDialogOpen(true)}
+                  <Link
+                    to={`/lessons/${lesson.id}`}
                     className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 text-slate-600 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700"
                     aria-label={`Resume ${lesson.title}`}
                   >
                     <Play size={14} fill="currentColor" />
-                  </button>
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -270,8 +268,6 @@ export default function Dashboard() {
           </section>
         </div>
       </div>
-
-      <ComingSoonDialog open={dialogOpen} onClose={() => setDialogOpen(false)} />
     </div>
   )
 }

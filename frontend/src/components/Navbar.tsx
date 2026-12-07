@@ -8,6 +8,7 @@ interface NavbarProps {
 const pageTitles: Record<string, string> = {
   '/': 'Home',
   '/dashboard': 'Dashboard',
+  '/lessons/new': 'New lesson',
   '/settings': 'Settings',
 }
 
@@ -43,7 +44,7 @@ export default function Navbar({ onMenuClick }: NavbarProps) {
           </span>
 
           <Link
-            to="/dashboard"
+            to="/lessons/new"
             className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 sm:px-4 lg:hidden"
           >
             <Plus size={16} strokeWidth={2.5} />

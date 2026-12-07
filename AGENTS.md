@@ -12,7 +12,8 @@
 ## Current status
 
 - **Phase 1 complete:** app shell, responsive sidebar/navbar, Home, Dashboard, Settings, mock data, `.env.example`, `.gitignore`.
-- **Next:** Phase 2 — lesson screen prototype with mock chat and whiteboard panels.
+- **Phase 2 complete:** lesson creation form (Zod validation), immersive lesson workspace with whiteboard and mock tutor chat, mobile Whiteboard/Chat tabs, step navigation, session-only persistence in `sessionStorage`.
+- **Next:** Phase 3 — Supabase auth + persistence (migrations with RLS, login/signup, profiles, real lesson/message storage).
 
 ---
 
