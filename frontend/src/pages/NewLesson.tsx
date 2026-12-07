@@ -1,17 +1,19 @@
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   Check,
   ChevronDown,
   GraduationCap,
+  LoaderCircle,
   Sparkles,
 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { z } from 'zod'
+import { useAuth } from '../context/useAuth'
 import { learningModes } from '../data/mock'
-import { createCustomLesson } from '../data/mockLessons'
-import { saveLesson } from '../lib/lessonStore'
+import { createLesson } from '../services/lessonService'
 import type { Difficulty, LearningMode } from '../types/lesson'
 
 const lessonSchema = z.object({
@@ -111,6 +113,7 @@ function isLearningMode(value: string | null): value is LearningMode {
 
 export default function NewLesson() {
   const navigate = useNavigate()
+  const { isDemo } = useAuth()
   const [searchParams] = useSearchParams()
   const requestedMode = searchParams.get('mode')
 
@@ -121,11 +124,14 @@ export default function NewLesson() {
   const [topic, setTopic] = useState('')
   const [difficulty, setDifficulty] = useState<Difficulty>('beginner')
   const [errors, setErrors] = useState<{ subject?: string; topic?: string }>({})
+  const [formError, setFormError] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
 
   const suggestions = subjectTopics[subject] ?? []
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (submitting) return
 
     const result = lessonSchema.safeParse({ subject, topic, mode, difficulty })
 
@@ -144,9 +150,19 @@ export default function NewLesson() {
     }
 
     setErrors({})
-    const lesson = createCustomLesson(result.data)
-    saveLesson(lesson)
-    navigate(`/lessons/${lesson.id}`)
+    setFormError(null)
+    setSubmitting(true)
+
+    try {
+      // Saves to Supabase (or the demo store) and returns the new lesson id.
+      const lesson = await createLesson(result.data)
+      navigate(`/lessons/${lesson.id}`)
+    } catch (error) {
+      setFormError(
+        error instanceof Error ? error.message : 'Could not create the lesson.',
+      )
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -390,13 +406,33 @@ export default function NewLesson() {
             </div>
           </fieldset>
 
+          {formError && (
+            <div
+              role="alert"
+              className="mt-6 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs leading-relaxed text-rose-700"
+            >
+              <AlertCircle size={15} className="mt-0.5 shrink-0" />
+              {formError}
+            </div>
+          )}
+
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
             <button
               type="submit"
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-emerald-600/20 transition hover:bg-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:ring-offset-2"
+              disabled={submitting}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-emerald-600/20 transition hover:bg-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:ring-offset-2 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none"
             >
-              Start lesson
-              <ArrowRight size={16} />
+              {submitting ? (
+                <>
+                  <LoaderCircle size={16} className="animate-spin" />
+                  Saving your lesson…
+                </>
+              ) : (
+                <>
+                  Start lesson
+                  <ArrowRight size={16} />
+                </>
+              )}
             </button>
             <Link
               to="/dashboard"
@@ -462,10 +498,13 @@ export default function NewLesson() {
           </div>
 
           <div className="rounded-2xl border border-slate-200 bg-white p-4">
-            <p className="text-xs font-semibold text-slate-700">Phase 2 preview</p>
+            <p className="text-xs font-semibold text-slate-700">
+              {isDemo ? 'Demo mode' : 'Saved to your account'}
+            </p>
             <p className="mt-1 text-xs leading-relaxed text-slate-500">
-              Lessons use hand-written mock content for now. Real AI generation and
-              saving to an account arrive in Phases 3–4.
+              {isDemo
+                ? 'Lessons stay in this browser tab. Add your Supabase URL and anon key to frontend/.env to save lessons to an account.'
+                : 'Your lesson and chat history are stored in Supabase. AI-generated content arrives in Phase 4.'}
             </p>
           </div>
         </aside>

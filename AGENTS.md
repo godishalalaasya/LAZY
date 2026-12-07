@@ -13,7 +13,8 @@
 
 - **Phase 1 complete:** app shell, responsive sidebar/navbar, Home, Dashboard, Settings, mock data, `.env.example`, `.gitignore`.
 - **Phase 2 complete:** lesson creation form (Zod validation), immersive lesson workspace with whiteboard and mock tutor chat, mobile Whiteboard/Chat tabs, step navigation, session-only persistence in `sessionStorage`.
-- **Next:** Phase 3 — Supabase auth + persistence (migrations with RLS, login/signup, profiles, real lesson/message storage).
+- **Phase 3 complete:** Supabase migration with RLS (`profiles`, `lessons`, `messages`), signup/login/logout, protected routes, editable profile preferences, lesson + message persistence, and a demo fallback when Supabase env vars are missing.
+- **Next:** Phase 4 — Connect Gemini (`generate-lesson` and `send-message` Edge Functions, shared LLM wrapper, loading states, error handling, conversation history sent as context).
 
 ---
 

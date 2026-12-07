@@ -3,11 +3,12 @@ import { buildSeedLessons } from '../data/mockLessons'
 import type { LessonDetail, LessonSummary } from '../types/lesson'
 
 /**
- * A tiny browser-only store for the Phase 2 prototype.
+ * Browser-only lesson store used in demo mode.
  *
- * Lessons live in `sessionStorage`, so a refresh keeps your chat and current
- * step, but closing the tab resets everything. Phase 3 replaces this with
- * Supabase so lessons follow the signed-in student.
+ * When `frontend/.env` has real Supabase credentials, `lessonService.ts` uses
+ * Supabase instead and this file is unused. Without credentials the app stays
+ * clickable: lessons live in `sessionStorage`, so a refresh keeps your chat and
+ * current step, but closing the tab resets everything.
  */
 
 const CUSTOM_LESSON_IDS_KEY = 'study-ai:custom-lesson-ids'

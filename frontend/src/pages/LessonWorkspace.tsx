@@ -1,39 +1,216 @@
 import {
+  AlertCircle,
   ArrowLeft,
   GraduationCap,
+  LoaderCircle,
   MessageCircle,
   PencilRuler,
   Sparkles,
+  X,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { useAuth } from '../context/useAuth'
 import ChatPanel from '../components/lesson/ChatPanel'
 import WhiteboardPanel from '../components/lesson/WhiteboardPanel'
-import { buildTutorReply, createChatMessage } from '../data/mockLessons'
-import { loadLesson, saveLesson } from '../lib/lessonStore'
+import { buildTutorReply } from '../data/mockLessons'
+import {
+  appendMessage,
+  loadLesson,
+  saveLessonProgress,
+} from '../services/lessonService'
 import type { LessonDetail } from '../types/lesson'
 
 type WorkspaceTab = 'board' | 'chat'
+type LoadStatus = 'loading' | 'ready' | 'missing' | 'error'
+
+/** Small helper so the mock tutor can "think" for a moment. */
+function wait(milliseconds: number) {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds))
+}
 
 export default function LessonWorkspace() {
   const { lessonId = '' } = useParams()
-  const [lesson, setLesson] = useState<LessonDetail | null>(() => loadLesson(lessonId))
+  const { isDemo } = useAuth()
+
+  const [lesson, setLesson] = useState<LessonDetail | null>(null)
+  const [status, setStatus] = useState<LoadStatus>('loading')
+  const [loadError, setLoadError] = useState('')
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
+
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('board')
   const [unread, setUnread] = useState(false)
   const [pending, setPending] = useState(false)
   const [focusKey, setFocusKey] = useState(0)
 
-  const lessonRef = useRef(lesson)
+  const lessonRef = useRef<LessonDetail | null>(null)
   const activeTabRef = useRef<WorkspaceTab>('board')
-  const replyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+  // Load once per lesson (and again if the student presses "Try again").
   useEffect(() => {
-    return () => {
-      if (replyTimer.current) clearTimeout(replyTimer.current)
-    }
-  }, [])
+    let active = true
 
-  if (!lesson) {
+    setStatus('loading')
+    setLesson(null)
+    lessonRef.current = null
+    setLoadError('')
+    setSaveError(null)
+    setPending(false)
+
+    loadLesson(lessonId)
+      .then((loaded) => {
+        if (!active) return
+        if (!loaded) {
+          setStatus('missing')
+          return
+        }
+
+        lessonRef.current = loaded
+        setLesson(loaded)
+        setStatus('ready')
+      })
+      .catch((error) => {
+        if (!active) return
+        console.error('Could not open lesson:', error)
+        setLoadError(
+          error instanceof Error ? error.message : 'Could not open this lesson.',
+        )
+        setStatus('error')
+      })
+
+    return () => {
+      active = false
+    }
+  }, [lessonId, reloadKey])
+
+  /** Update the screen; the database is written separately. */
+  const applyLesson = (next: LessonDetail) => {
+    lessonRef.current = next
+    setLesson(next)
+  }
+
+  const goToStep = (stepNumber: number) => {
+    const current = lessonRef.current
+    if (!current) return
+    if (stepNumber < 1 || stepNumber > current.steps.length) return
+
+    const next: LessonDetail = { ...current, currentStep: stepNumber }
+    applyLesson(next)
+
+    // Optimistic UI: the whiteboard moves instantly, then we save.
+    saveLessonProgress(next)
+      .then(() => setSaveError(null))
+      .catch((error) => {
+        console.error('Could not save progress:', error)
+        setSaveError(
+          error instanceof Error ? error.message : 'Could not save your progress.',
+        )
+      })
+  }
+
+  const selectTab = (tab: WorkspaceTab) => {
+    activeTabRef.current = tab
+    setActiveTab(tab)
+    if (tab === 'chat') setUnread(false)
+  }
+
+  const discussInChat = () => {
+    selectTab('chat')
+    setFocusKey((key) => key + 1)
+  }
+
+  const sendMessage = (content: string) => {
+    if (pending) return
+
+    const current = lessonRef.current
+    if (!current) return
+
+    // Remember which lesson this message belongs to. If the student navigates
+    // to another lesson mid-reply, the late result must not touch the new page.
+    const lessonIdAtSend = current.id
+
+    setPending(true)
+    setSaveError(null)
+
+    void (async () => {
+      try {
+        const studentMessage = await appendMessage(lessonIdAtSend, 'student', content)
+        const afterStudent = lessonRef.current
+
+        if (afterStudent && afterStudent.id === lessonIdAtSend) {
+          applyLesson({
+            ...afterStudent,
+            messages: [...afterStudent.messages, studentMessage],
+          })
+        }
+
+        // Mock thinking pause. Phase 4 replaces this with `send-message`.
+        await wait(900)
+
+        const latest = lessonRef.current
+        if (!latest || latest.id !== lessonIdAtSend) return
+
+        const reply = buildTutorReply(latest, content)
+        const tutorMessage = await appendMessage(lessonIdAtSend, 'tutor', reply)
+        const afterReply = lessonRef.current
+
+        if (!afterReply || afterReply.id !== lessonIdAtSend) return
+
+        applyLesson({
+          ...afterReply,
+          messages: [...afterReply.messages, tutorMessage],
+        })
+
+        if (activeTabRef.current !== 'chat') setUnread(true)
+      } catch (error) {
+        console.error('Could not send message:', error)
+        setSaveError(
+          error instanceof Error ? error.message : 'Could not send that message.',
+        )
+      } finally {
+        setPending(false)
+      }
+    })()
+  }
+
+  if (status === 'loading') {
+    return (
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-canvas text-slate-500">
+        <LoaderCircle size={24} className="animate-spin text-emerald-600" />
+        <p className="text-sm font-medium">Opening your lesson…</p>
+      </div>
+    )
+  }
+
+  if (status === 'error') {
+    return (
+      <div className="flex min-h-dvh flex-col items-center justify-center bg-canvas px-6 text-center">
+        <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-100 text-rose-600 shadow-sm">
+          <AlertCircle size={26} />
+        </span>
+        <h1 className="mt-5 font-display text-2xl font-bold text-slate-950">
+          We could not open this lesson
+        </h1>
+        <p className="mt-2 max-w-md text-sm leading-relaxed text-slate-600">{loadError}</p>
+        <button
+          type="button"
+          onClick={() => setReloadKey((key) => key + 1)}
+          className="mt-6 inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-500"
+        >
+          Try again
+        </button>
+        <Link
+          to="/dashboard"
+          className="mt-3 text-sm font-semibold text-slate-500 transition hover:text-slate-800"
+        >
+          Back to dashboard
+        </Link>
+      </div>
+    )
+  }
+
+  if (status === 'missing' || !lesson) {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center bg-canvas px-6 text-center">
         <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-emerald-600 shadow-sm ring-1 ring-slate-200">
@@ -43,8 +220,9 @@ export default function LessonWorkspace() {
           We could not find that lesson
         </h1>
         <p className="mt-2 max-w-sm text-sm leading-relaxed text-slate-600">
-          This link does not match one of your saved lessons. It may have been cleared
-          when the tab closed — start a new lesson and it will appear on your dashboard.
+          {isDemo
+            ? 'Demo lessons live in this browser tab, so they disappear when the tab closes. Start a new lesson to try again.'
+            : 'This lesson is not in your account. It may have been deleted, or the link belongs to a different student.'}
         </p>
         <Link
           to="/lessons/new"
@@ -66,61 +244,6 @@ export default function LessonWorkspace() {
   const totalSteps = lesson.steps.length
   const step = lesson.steps[lesson.currentStep - 1] ?? lesson.steps[0]
   const progress = Math.round((step.step / totalSteps) * 100)
-
-  const applyLesson = (next: LessonDetail) => {
-    lessonRef.current = next
-    setLesson(next)
-    saveLesson(next)
-  }
-
-  const goToStep = (stepNumber: number) => {
-    if (stepNumber < 1 || stepNumber > totalSteps) return
-    applyLesson({ ...lesson, currentStep: stepNumber })
-  }
-
-  const selectTab = (tab: WorkspaceTab) => {
-    activeTabRef.current = tab
-    setActiveTab(tab)
-    if (tab === 'chat') setUnread(false)
-  }
-
-  const discussInChat = () => {
-    selectTab('chat')
-    setFocusKey((key) => key + 1)
-  }
-
-  const sendMessage = (content: string) => {
-    if (pending) return
-
-    const current = lessonRef.current
-    if (!current) return
-
-    const studentMessage = createChatMessage('student', content)
-    const withStudentMessage: LessonDetail = {
-      ...current,
-      messages: [...current.messages, studentMessage],
-    }
-
-    applyLesson(withStudentMessage)
-    setPending(true)
-
-    // A short pause makes the mock tutor feel like it is thinking.
-    replyTimer.current = setTimeout(() => {
-      const latest = lessonRef.current
-      if (!latest) return
-
-      const reply = buildTutorReply(latest, content)
-      const withReply: LessonDetail = {
-        ...latest,
-        messages: [...latest.messages, createChatMessage('tutor', reply)],
-      }
-
-      applyLesson(withReply)
-      setPending(false)
-
-      if (activeTabRef.current !== 'chat') setUnread(true)
-    }, 900)
-  }
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-canvas">
@@ -187,6 +310,24 @@ export default function LessonWorkspace() {
           />
         </div>
       </header>
+
+      {saveError && (
+        <div
+          role="alert"
+          className="flex shrink-0 items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs leading-relaxed text-amber-900 sm:px-6"
+        >
+          <AlertCircle size={14} className="shrink-0" />
+          <span className="flex-1">{saveError}</span>
+          <button
+            type="button"
+            onClick={() => setSaveError(null)}
+            aria-label="Dismiss save warning"
+            className="shrink-0 rounded-md p-1 text-amber-700 transition hover:bg-amber-100"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
 
       <div
         role="tablist"

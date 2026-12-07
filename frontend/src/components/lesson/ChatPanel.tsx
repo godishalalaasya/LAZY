@@ -67,7 +67,7 @@ export default function ChatPanel({
         </span>
         <div className="min-w-0">
           <p className="text-sm font-semibold text-slate-900">Study.AI tutor</p>
-          <p className="text-[11px] text-slate-500">Mock replies · Phase 2</p>
+          <p className="text-[11px] text-slate-500">Mock replies · saved with your lesson</p>
         </div>
         <span className="ml-auto hidden rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-emerald-700 sm:inline">
           Online
@@ -161,6 +161,7 @@ export default function ChatPanel({
                 }
               }}
               rows={2}
+              maxLength={4000}
               placeholder="Ask a question, or type your answer…"
               aria-label="Message the tutor"
               className="max-h-32 min-h-[2.5rem] flex-1 resize-none bg-transparent px-2 py-1.5 text-sm text-slate-800 outline-none placeholder:text-slate-400"

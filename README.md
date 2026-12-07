@@ -234,7 +234,9 @@ VITE_SUPABASE_URL=your-project-url
 VITE_SUPABASE_ANON_KEY=your-anon-key
 ```
 
-Store the Gemini key as a Supabase secret:
+If you skip this step the app still runs in **demo mode** — no accounts, and lessons only last for the current browser tab. That is useful for reviewing the UI before creating a Supabase project.
+
+Store the Gemini key as a Supabase secret (needed from Phase 4):
 
 ```bash
 npx supabase secrets set GEMINI_API_KEY=your-gemini-key
@@ -242,10 +244,14 @@ npx supabase secrets set GEMINI_API_KEY=your-gemini-key
 
 ### 3. Set up the database
 
+The Phase 3 migration creates `profiles`, `lessons` and `messages` with Row Level Security. You can paste it into the Supabase **SQL Editor**, or use the CLI:
+
 ```bash
 npx supabase link --project-ref <your-project-ref>
 npx supabase db push
 ```
+
+Full instructions, auth settings and a policy walkthrough: [`supabase/README.md`](./supabase/README.md).
 
 ### 4. Deploy the backend functions
 
@@ -282,19 +288,20 @@ Requires Android Studio and the Android SDK.
 study-ai/
 ├── frontend/
 │   └── src/
-│       ├── components/    Sidebar, Navbar, ChatWindow, ChatMessage,
-│       │                  Whiteboard, VoiceControls, FileUploader, DocumentViewer
-│       ├── pages/         Home, Dashboard, Lesson, Settings
-│       ├── services/      supabase, lessonService, documentService,
-│       │                  speechRecognition, speechSynthesis
-│       ├── utils/         pdfExtractor, imageOCR, textChunker
-│       ├── types/         lesson.ts
+│       ├── components/    Layout, Sidebar, Navbar, ProtectedRoute, lesson panels
+│       ├── context/       AuthProvider, auth context, useAuth hook
+│       ├── pages/         Home, Dashboard, LessonWorkspace, NewLesson,
+│       │                  Settings, Auth (login + signup)
+│       ├── services/      supabase, authService, lessonService
+│       ├── lib/           env, lessonState schemas, demo store, date helpers
+│       ├── types/         lesson, profile and database row types
 │       └── App.tsx
 ├── supabase/
 │   ├── migrations/        Database schema and security policies
-│   └── functions/         Edge Functions (see Backend API)
+│   ├── functions/         Edge Functions (from Phase 4)
+│   └── README.md          Supabase setup guide
 ├── README.md
-└── OPENCODE_PROMPT.md
+└── AGENTS.md
 ```
 
 ---
@@ -306,14 +313,18 @@ study-ai/
 | `profiles` | Student account details and preferences |
 | `lessons` | Lessons with mode, subject and current step |
 | `messages` | Chat history for each lesson |
-| `documents` | Uploaded files |
-| `document_chunks` | Searchable text sections with page numbers |
-| `whiteboard_elements` | Whiteboard content for each lesson step |
-| `quizzes` | Generated practice questions |
-| `quiz_attempts` | Student answers and scores |
-| `learning_progress` | Mastery level for each topic |
+| `documents` | Uploaded files *(Phase 7)* |
+| `document_chunks` | Searchable text sections with page numbers *(Phase 7)* |
+| `whiteboard_elements` | Whiteboard content for each lesson step *(Phase 6)* |
+| `quizzes` | Generated practice questions *(Phase 9)* |
+| `quiz_attempts` | Student answers and scores *(Phase 9)* |
+| `learning_progress` | Mastery level for each topic *(Phase 9)* |
 
-Row Level Security is enabled on every table, so each student can only see their own data.
+Phase 3 ships the first three tables; the rest arrive with their phases.
+Row Level Security is enabled on every table, so each student can only see
+their own data. Lesson steps live in `lessons.lesson_state` (validated with Zod)
+and are stored separately from chat messages, so a lesson can resume at an
+exact step.
 
 ---
 

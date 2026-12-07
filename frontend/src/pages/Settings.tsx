@@ -1,14 +1,19 @@
 import {
+  AlertCircle,
   Check,
   Lightbulb,
+  LoaderCircle,
   LockKeyhole,
+  LogOut,
   Mail,
   Settings2,
   UserRound,
   Volume2,
   type LucideIcon,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useAuth } from '../context/useAuth'
 
 interface ToggleProps {
   enabled: boolean
@@ -67,8 +72,74 @@ function PreferenceRow({
 }
 
 export default function Settings() {
-  const [voiceReplies, setVoiceReplies] = useState(true)
-  const [autoHints, setAutoHints] = useState(true)
+  const { user, profile, isDemo, displayName, updateProfile, signOut } = useAuth()
+
+  const [username, setUsername] = useState(displayName)
+  const [voiceReplies, setVoiceReplies] = useState(
+    profile?.preferences.voiceReplies ?? true,
+  )
+  const [autoHints, setAutoHints] = useState(profile?.preferences.autoHints ?? true)
+  const [saving, setSaving] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  // If the profile arrives after the first render, fill the form with it.
+  useEffect(() => {
+    setUsername(displayName)
+    setVoiceReplies(profile?.preferences.voiceReplies ?? true)
+    setAutoHints(profile?.preferences.autoHints ?? true)
+  }, [displayName, profile?.preferences.voiceReplies, profile?.preferences.autoHints])
+
+  async function handleSave() {
+    setError(null)
+    setSaved(false)
+
+    const trimmed = username.trim()
+    if (trimmed.length < 2) {
+      setError('Your display name needs at least 2 characters.')
+      return
+    }
+
+    // Demo mode has no database, but the form should still feel complete.
+    if (isDemo) {
+      setSaved(true)
+      return
+    }
+
+    setSaving(true)
+    try {
+      await updateProfile({
+        username: trimmed,
+        preferences: { voiceReplies, autoHints },
+      })
+      setSaved(true)
+    } catch (saveError) {
+      console.error('Could not save the profile:', saveError)
+      setError(
+        saveError instanceof Error ? saveError.message : 'Could not save your profile.',
+      )
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleSignOut() {
+    setSigningOut(true)
+    setError(null)
+    try {
+      await signOut()
+      // The auth listener removes the session and ProtectedRoute redirects.
+    } catch (signOutError) {
+      console.error('Could not sign out:', signOutError)
+      setError(
+        signOutError instanceof Error ? signOutError.message : 'Could not sign out.',
+      )
+      setSigningOut(false)
+    }
+  }
+
+  const initial = username.trim().charAt(0).toUpperCase() || displayName.charAt(0).toUpperCase()
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -80,6 +151,24 @@ export default function Settings() {
           Manage your profile and how Study.AI helps you learn.
         </p>
       </div>
+
+      {isDemo && (
+        <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+          <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-amber-800">
+            <AlertCircle size={14} />
+            Demo mode
+          </p>
+          <p className="mt-1.5 text-xs leading-relaxed text-amber-900/80">
+            Accounts are off because Supabase is not configured. You can still edit this
+            form to preview it, but nothing is stored. Add your project URL and anon key
+            to{' '}
+            <code className="rounded bg-amber-100 px-1 py-0.5 font-mono text-[11px]">
+              frontend/.env
+            </code>{' '}
+            to save changes to a real profile.
+          </p>
+        </div>
+      )}
 
       <div className="mt-8 space-y-6">
         {/* Profile */}
@@ -98,7 +187,7 @@ export default function Settings() {
 
           <div className="mt-6 flex flex-col gap-5 sm:flex-row sm:items-center">
             <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-3xl bg-gradient-to-br from-emerald-500 to-teal-600 font-display text-2xl font-bold text-white shadow-lg shadow-emerald-600/20">
-              S
+              {initial}
             </div>
 
             <div className="grid flex-1 gap-4 sm:grid-cols-2">
@@ -108,10 +197,12 @@ export default function Settings() {
                   Display name
                 </span>
                 <input
-                  value="Student"
-                  readOnly
-                  aria-readonly="true"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700 outline-none"
+                  value={username}
+                  onChange={(event) => {
+                    setUsername(event.target.value)
+                    setSaved(false)
+                  }}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-700 outline-none transition focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
                 />
               </label>
 
@@ -121,18 +212,52 @@ export default function Settings() {
                   Email
                 </span>
                 <input
-                  value="student@example.com"
+                  value={user?.email ?? 'No account in demo mode'}
                   readOnly
                   aria-readonly="true"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700 outline-none"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-500 outline-none"
                 />
               </label>
             </div>
           </div>
 
-          <p className="mt-5 text-xs text-slate-500">
-            Profile editing arrives with Supabase auth in Phase 3.
-          </p>
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={saving}
+              className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:bg-slate-300"
+            >
+              {saving ? (
+                <>
+                  <LoaderCircle size={15} className="animate-spin" />
+                  Saving…
+                </>
+              ) : (
+                <>
+                  Save profile
+                  <Check size={15} />
+                </>
+              )}
+            </button>
+
+            {saved && (
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
+                <Check size={14} strokeWidth={3} />
+                {isDemo ? 'Demo change noted (not saved)' : 'Profile saved'}
+              </span>
+            )}
+          </div>
+
+          {error && (
+            <div
+              role="alert"
+              className="mt-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs leading-relaxed text-rose-700"
+            >
+              <AlertCircle size={14} className="mt-0.5 shrink-0" />
+              {error}
+            </div>
+          )}
         </section>
 
         {/* Preferences */}
@@ -146,7 +271,7 @@ export default function Settings() {
                 Learning preferences
               </h3>
               <p className="mt-0.5 text-xs text-slate-500">
-                Shape how the tutor talks to you.
+                Shape how the tutor talks to you. Saved with your profile.
               </p>
             </div>
           </div>
@@ -157,14 +282,20 @@ export default function Settings() {
               title="Spoken replies"
               description="Read each tutor response aloud when voice mode is active."
               enabled={voiceReplies}
-              onChange={setVoiceReplies}
+              onChange={(enabled) => {
+                setVoiceReplies(enabled)
+                setSaved(false)
+              }}
             />
             <PreferenceRow
               icon={Lightbulb}
               title="Offer hints early"
               description="Show a gentle hint when you pause on a checkpoint for a while."
               enabled={autoHints}
-              onChange={setAutoHints}
+              onChange={(enabled) => {
+                setAutoHints(enabled)
+                setSaved(false)
+              }}
             />
           </div>
         </section>
@@ -194,6 +325,39 @@ export default function Settings() {
                 </p>
               </div>
             </div>
+          </div>
+        </section>
+
+        {/* Account */}
+        <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h3 className="font-display text-lg font-bold text-slate-900">Account</h3>
+              <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                {user
+                  ? `Signed in as ${user.email ?? 'your account'}.`
+                  : 'No account is connected in demo mode.'}
+              </p>
+            </div>
+
+            {user ? (
+              <button
+                type="button"
+                onClick={handleSignOut}
+                disabled={signingOut}
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-60"
+              >
+                <LogOut size={15} />
+                {signingOut ? 'Signing out…' : 'Sign out'}
+              </button>
+            ) : (
+              <Link
+                to="/login"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800"
+              >
+                Go to sign in
+              </Link>
+            )}
           </div>
         </section>
       </div>

@@ -3,11 +3,14 @@ import {
   GraduationCap,
   Home,
   LayoutDashboard,
+  LogOut,
   Plus,
   Settings,
   X,
 } from 'lucide-react'
+import { useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
+import { useAuth } from '../context/useAuth'
 
 interface SidebarProps {
   open: boolean
@@ -21,6 +24,25 @@ const navigation = [
 ]
 
 export default function Sidebar({ open, onClose }: SidebarProps) {
+  const { user, isDemo, displayName, avatarInitial, signOut } = useAuth()
+  const [signingOut, setSigningOut] = useState(false)
+
+  // Signed-out visitors can still browse the public home page.
+  const signedIn = Boolean(user) || isDemo
+  const accountLabel = isDemo
+    ? 'Demo mode'
+    : user?.email ?? 'Sign in to save lessons'
+
+  async function handleSignOut() {
+    setSigningOut(true)
+    try {
+      await signOut()
+    } catch (error) {
+      console.error('Could not sign out:', error)
+      setSigningOut(false)
+    }
+  }
+
   return (
     <>
       {open && (
@@ -123,21 +145,39 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
           </p>
         </div>
 
-        <Link
-          to="/settings"
-          onClick={onClose}
-          className="mt-4 flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3 transition hover:border-white/20 hover:bg-white/[0.07]"
-        >
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-amber-300 to-orange-400 text-sm font-bold text-slate-900">
-            S
-          </span>
-          <span className="min-w-0">
-            <span className="block truncate text-sm font-semibold text-white">Student</span>
-            <span className="block text-xs text-slate-500">Free plan</span>
-          </span>
-          <Settings size={16} className="ml-auto shrink-0 text-slate-500" />
-        </Link>
+        <div className="mt-4 flex items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.04] p-3">
+          <Link
+            to={signedIn ? '/settings' : '/login'}
+            onClick={onClose}
+            className="flex min-w-0 flex-1 items-center gap-3 text-left transition hover:opacity-90"
+          >
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-amber-300 to-orange-400 text-sm font-bold text-slate-900">
+              {signedIn ? avatarInitial : '?'}
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-semibold text-white">
+                {signedIn ? displayName : 'Guest'}
+              </span>
+              <span className="block truncate text-xs text-slate-500">
+                {accountLabel}
+              </span>
+            </span>
+          </Link>
+
+          {user && (
+            <button
+              type="button"
+              onClick={handleSignOut}
+              disabled={signingOut}
+              aria-label="Sign out"
+              title="Sign out"
+              className="shrink-0 rounded-lg p-2 text-slate-500 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
+            >
+              <LogOut size={16} />
+            </button>
+          )}
         </div>
+      </div>
       </aside>
     </>
   )

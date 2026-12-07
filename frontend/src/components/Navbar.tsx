@@ -1,5 +1,6 @@
 import { Menu, Plus, Sparkles } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
+import { useAuth } from '../context/useAuth'
 
 interface NavbarProps {
   onMenuClick: () => void
@@ -14,6 +15,7 @@ const pageTitles: Record<string, string> = {
 
 export default function Navbar({ onMenuClick }: NavbarProps) {
   const { pathname } = useLocation()
+  const { user, isDemo, avatarInitial } = useAuth()
   const title = pageTitles[pathname] ?? 'Study.AI'
 
   return (
@@ -40,7 +42,7 @@ export default function Navbar({ onMenuClick }: NavbarProps) {
         <div className="ml-auto flex items-center gap-2 sm:gap-3">
           <span className="hidden items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 md:flex">
             <Sparkles size={13} />
-            Free plan
+            {isDemo ? 'Demo mode' : 'Free plan'}
           </span>
 
           <Link
@@ -52,13 +54,22 @@ export default function Navbar({ onMenuClick }: NavbarProps) {
             <span className="sm:hidden">New</span>
           </Link>
 
-          <Link
-            to="/settings"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 text-sm font-bold text-white ring-2 ring-white transition hover:brightness-110"
-            aria-label="Open profile settings"
-          >
-            S
-          </Link>
+          {user || isDemo ? (
+            <Link
+              to="/settings"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 text-sm font-bold text-white ring-2 ring-white transition hover:brightness-110"
+              aria-label="Open profile settings"
+            >
+              {avatarInitial}
+            </Link>
+          ) : (
+            <Link
+              to="/login"
+              className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-50"
+            >
+              Sign in
+            </Link>
+          )}
         </div>
       </div>
     </header>
