@@ -20,11 +20,12 @@ Step-by-step lessons · Visual whiteboard · Voice conversations · Learns from 
 ## Table of contents
 
 - [What is Study.AI?](#what-is-studyai)
+- [Project status](#project-status)
 - [Features](#features)
 - [How a lesson works](#how-a-lesson-works)
 - [Tech stack](#tech-stack)
 - [Architecture](#architecture)
-- [Build tasks](#build-tasks)
+- [Build phases](#build-phases)
 - [Getting started](#getting-started)
 - [Project structure](#project-structure)
 - [Database](#database)
@@ -43,7 +44,34 @@ One codebase runs as a **website**, an **installable app (PWA)** and an **Androi
 
 ---
 
+## Project status
+
+The app is being built in 12 phases. Phases 1–4 are complete and the app runs today in either **demo mode** (no setup) or with a real Supabase + Gemini backend.
+
+| Phase | What it adds | Status |
+| --- | --- | --- |
+| 1 | App shell, responsive layout, Home and Dashboard | ✅ Complete |
+| 2 | Lesson creation form, chat and whiteboard prototype | ✅ Complete |
+| 3 | Supabase accounts, profiles, saved lessons and messages | ✅ Complete |
+| 4 | Gemini lesson planner (`generate-lesson`) and tutor replies (`send-message`) | ✅ Complete |
+| 5 | Teaching engine: hints, answer evaluation, follow-up questions | ⏳ Next |
+| 6 | Real whiteboard rendering with KaTeX and Recharts | Planned |
+| 7 | PDF/photo upload, OCR and document-aware answers | Planned |
+| 8 | Voice tutor | Planned |
+| 9 | Exam Prep, quizzes and mastery tracking | Planned |
+| 10 | Installable PWA | Planned |
+| 11 | Android build with Capacitor | Planned |
+| 12 | Security review, tests and performance polish | Planned |
+
+The feature descriptions below show the target product. Anything not yet marked
+complete in the table above arrives in its phase.
+
+---
+
 ## Features
+
+This is the target feature set. See [Project status](#project-status) for what is
+live today.
 
 ### 🧑‍🏫 AI Tutor
 - Plans a lesson, then teaches one step at a time
@@ -155,55 +183,55 @@ Lesson progress is stored separately from chat messages, so you can close the ap
 
 ---
 
-## Build tasks
+## Build phases
 
-The project is built as 12 independent tasks. Each task ends with something you can run and test.
+The project is built as 12 independent phases. Each phase ends with something you can run and test.
 
-### Task 1: Project setup
+### Phase 1: Project setup ✅
 Create the React + TypeScript + Vite project, add Tailwind and routing, and build the responsive layout with sidebar and navbar.
 **Result:** a working app shell.
 
-### Task 2: Lesson screen prototype
+### Phase 2: Lesson screen prototype ✅
 Build the home page, dashboard, lesson creation form, chat panel and whiteboard panel using mock data.
 **Result:** a clickable prototype.
 
-### Task 3: Accounts and database
+### Phase 3: Accounts and database ✅
 Create the Supabase project, schema and security policies. Add signup, login, profiles, saved lessons and stored messages.
 **Result:** persistent student accounts.
 
-### Task 4: Connect the AI
+### Phase 4: Connect the AI ✅
 Add the Gemini wrapper and the first Edge Functions. Handle conversation history, loading states and errors.
 **Result:** a working AI chat.
 
-### Task 5: Teaching engine
+### Phase 5: Teaching engine ⏳
 Add lesson planning, step-by-step explanations, hints, answer evaluation and follow-up questions.
 **Result:** an AI that teaches instead of just answering.
 
-### Task 6: Whiteboard
+### Phase 6: Whiteboard
 Render text, equations, graphs and SVG diagrams from validated AI output, with step navigation and history.
 **Result:** visual explanations.
 
-### Task 7: Learning material
+### Phase 7: Learning material
 Upload PDFs and images, extract text, run OCR, split into sections and retrieve relevant parts for answers.
 **Result:** a tutor that understands your notes.
 
-### Task 8: Voice
+### Phase 8: Voice
 Add the microphone interface, speech recognition, spoken answers and interruption handling.
 **Result:** a voice-enabled tutor.
 
-### Task 9: Exam preparation
+### Phase 9: Exam preparation
 Extract topics, build revision plans, generate quizzes, evaluate answers and track progress.
 **Result:** a complete exam prep mode.
 
-### Task 10: Installable web app
+### Phase 10: Installable web app
 Add the manifest, icons, offline app shell, mobile layouts and microphone permission handling.
 **Result:** an installable PWA.
 
-### Task 11: Android app
+### Phase 11: Android app
 Wrap the PWA with Capacitor, set up permissions and generate a test APK.
 **Result:** an Android build.
 
-### Task 12: Polish and release
+### Phase 12: Polish and release
 Fix bugs, review security, test AI response quality, improve performance and finish the documentation.
 **Result:** a release-ready project.
 
@@ -220,8 +248,8 @@ Fix bugs, review security, test AI response quality, improve performance and fin
 ### 1. Clone and install
 
 ```bash
-git clone https://github.com/<your-username>/study-ai.git
-cd study-ai/frontend
+git clone https://github.com/godishalalaasya/LAZY.git
+cd LAZY/frontend
 npm install
 ```
 
