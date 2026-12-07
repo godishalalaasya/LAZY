@@ -15,7 +15,8 @@
 - **Phase 2 complete:** lesson creation form (Zod validation), immersive lesson workspace with whiteboard and mock tutor chat, mobile Whiteboard/Chat tabs, step navigation, session-only persistence in `sessionStorage`.
 - **Phase 3 complete:** Supabase migration with RLS (`profiles`, `lessons`, `messages`), signup/login/logout, protected routes, editable profile preferences, lesson + message persistence, and a demo fallback when Supabase env vars are missing.
 - **Phase 4 complete:** shared Deno helpers (`http`, `auth`, `schemas`, `prompts`, `llm`), `generate-lesson` + `send-message` Edge Functions with Zod-validated Gemini output and one retry, frontend `aiService`, lesson planning and tutor replies wired into the workspace, loading/error states, conversation history sent as context.
-- **Next:** Phase 5 — Teaching engine (step-by-step lesson state with `current_step`, `generate-hint`, `evaluate-answer`, mode-specific prompts, follow-up questions).
+- **Phase 5 complete:** `generate-hint` + `evaluate-answer` Edge Functions, shared `_shared/lessonContext.ts` loader, mode-specific planner/teacher/hint/evaluator prompts, checkpoint UI with hints, verdict feedback, follow-up questions and a continue button, demo-mode hint/evaluation fallbacks, and checkpoint exchanges saved as normal chat messages.
+- **Next:** Phase 6 — Whiteboard (render text, KaTeX equations, Recharts graphs and SVG diagrams from validated elements; step history and graceful unknown types).
 
 ---
 

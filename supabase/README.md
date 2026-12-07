@@ -1,4 +1,4 @@
-# Supabase setup — Phases 3 & 4
+# Supabase setup — Phases 3–5
 
 This folder holds the database migrations and the Gemini-backed Edge Functions.
 
@@ -72,15 +72,19 @@ Restart `npm run dev` after changing `.env`.
 
 ## 4. Deploy the AI functions
 
-Phase 4 adds two Edge Functions:
+Phases 4 and 5 add four Edge Functions:
 
 | Function | Purpose |
 | --- | --- |
 | `generate-lesson` | Turns the form (mode, subject, topic, difficulty) into a 3–6 step lesson plan |
 | `send-message` | Loads the lesson and recent chat, then writes the tutor's next reply |
+| `generate-hint` | Reads the current checkpoint and chat, then returns one progressive hint |
+| `evaluate-answer` | Grades a checkpoint answer and returns feedback, a hint and a follow-up question |
 
-Both run on Deno, verify the caller's Supabase token, and call Gemini only from
-the server. The key is never sent to the browser.
+All four run on Deno, verify the caller's Supabase token, and call Gemini only
+from the server. The key is never sent to the browser. The hint and evaluator
+functions share `_shared/lessonContext.ts`, which loads the lesson, its saved
+step, the checkpoint and the last 12 messages under the student's RLS token.
 
 ### Add the Gemini secret
 
@@ -103,6 +107,8 @@ npx supabase secrets set GEMINI_MODEL=gemini-2.5-flash
 ```bash
 npx supabase functions deploy generate-lesson
 npx supabase functions deploy send-message
+npx supabase functions deploy generate-hint
+npx supabase functions deploy evaluate-answer
 ```
 
 Keep JWT verification on (the default). The frontend sends the student's access
@@ -125,12 +131,40 @@ npx supabase functions serve --env-file supabase/functions/.env
 
 ### What the functions return
 
-`generate-lesson` returns the lesson contract from `AGENTS.md`; `send-message`
-returns `{ "reply": "..." }`. Both helpers in `_shared/llm.ts` strip markdown
-fences, validate the JSON with Zod, and retry once before showing a friendly
-error. The frontend validates the response again in
-`frontend/src/lib/aiSchemas.ts`, so a malformed reply can never reach the
-database or the whiteboard.
+`generate-lesson` returns the lesson contract from `AGENTS.md` and
+`send-message` returns `{ "reply": "..." }`.
+
+Phase 5 adds:
+
+```http
+POST /functions/v1/generate-hint
+{ "lessonId": "uuid", "stepNumber": 2 }
+→ { "hint": "Look at the inner differential…" }
+
+POST /functions/v1/evaluate-answer
+{ "lessonId": "uuid", "stepNumber": 2, "answer": "y first" }
+→ {
+  "verdict": "partial",
+  "feedback": "You chose the right variable. Now say why.",
+  "hint": "Which variable is the inner differential with respect to?",
+  "follow_up_question": "What happens to x while y is integrated?",
+  "can_advance": true
+}
+```
+
+`verdict` is `correct`, `partial` or `incorrect`. `can_advance` is the app's
+signal to show **Continue**; homework mode only advances when the method is
+sound, and no mode reveals the final answer. Hints and feedback are written to
+the `messages` table by the frontend, so the next tutor call sees them.
+
+All helpers in `_shared/llm.ts` strip markdown fences, validate the JSON with
+Zod, and retry once before showing a friendly error. The frontend validates the
+response again in `frontend/src/lib/aiSchemas.ts`, so a malformed reply can
+never reach the database or the whiteboard.
+
+The prompt roles live in `_shared/prompts.ts`: Lesson Planner, Teaching Agent,
+Hint Generator and Question Evaluator. They share one base prompt but receive
+mode-specific rules for Topic, Homework and Exam Prep.
 
 If Gemini returns 429 (free-tier rate limit), the app shows “The AI is busy
 right now” and the student can try again. That is expected on a busy free tier.
@@ -144,6 +178,7 @@ right now” and the student can try again. That is expected on a busy free tier
 | “The AI rejected the request” | `GEMINI_MODEL` is not a valid model name |
 | “The AI took too long” | Retry; the function gives up after 45 seconds |
 | “Please sign in to use the AI tutor” | The session expired — sign in again |
+| “This step has no checkpoint question” | Final steps have no checkpoint; check an earlier step |
 
 ---
 
@@ -169,3 +204,8 @@ If `frontend/.env` is missing or still contains the example values, the
 frontend runs without accounts. Lessons are stored in `sessionStorage` and
 disappear when the tab closes. This keeps the UI usable while you set Supabase
 up, but it is **not** the real persistence layer.
+
+Phase 5 hints and answer checks also fall back to small keyword heuristics in
+`frontend/src/lib/demoTeaching.ts`. They only keep the checkpoint UI clickable
+in demo mode; the real Gemini evaluator is used as soon as Supabase is
+configured.

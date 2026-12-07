@@ -46,7 +46,7 @@ One codebase runs as a **website**, an **installable app (PWA)** and an **Androi
 
 ## Project status
 
-The app is being built in 12 phases. Phases 1–4 are complete and the app runs today in either **demo mode** (no setup) or with a real Supabase + Gemini backend.
+The app is being built in 12 phases. Phases 1–5 are complete and the app runs today in either **demo mode** (no setup) or with a real Supabase + Gemini backend.
 
 | Phase | What it adds | Status |
 | --- | --- | --- |
@@ -54,8 +54,8 @@ The app is being built in 12 phases. Phases 1–4 are complete and the app runs 
 | 2 | Lesson creation form, chat and whiteboard prototype | ✅ Complete |
 | 3 | Supabase accounts, profiles, saved lessons and messages | ✅ Complete |
 | 4 | Gemini lesson planner (`generate-lesson`) and tutor replies (`send-message`) | ✅ Complete |
-| 5 | Teaching engine: hints, answer evaluation, follow-up questions | ⏳ Next |
-| 6 | Real whiteboard rendering with KaTeX and Recharts | Planned |
+| 5 | Teaching engine: hints (`generate-hint`), answer checks (`evaluate-answer`) and follow-up questions | ✅ Complete |
+| 6 | Real whiteboard rendering with KaTeX and Recharts | ⏳ Next |
 | 7 | PDF/photo upload, OCR and document-aware answers | Planned |
 | 8 | Voice tutor | Planned |
 | 9 | Exam Prep, quizzes and mastery tracking | Planned |
@@ -203,9 +203,9 @@ Create the Supabase project, schema and security policies. Add signup, login, pr
 Add the Gemini wrapper and the first Edge Functions. Handle conversation history, loading states and errors.
 **Result:** a working AI chat.
 
-### Phase 5: Teaching engine ⏳
-Add lesson planning, step-by-step explanations, hints, answer evaluation and follow-up questions.
-**Result:** an AI that teaches instead of just answering.
+### Phase 5: Teaching engine ✅
+Add checkpoint hints, structured answer feedback, follow-up questions and mode-specific teaching prompts.
+**Result:** an AI that checks understanding before moving on.
 
 ### Phase 6: Whiteboard
 Render text, equations, graphs and SVG diagrams from validated AI output, with step navigation and history.
@@ -285,12 +285,14 @@ npx supabase init
 npx supabase link --project-ref <your-project-ref>
 ```
 
-Store the Gemini key as a server-side secret, then deploy the two functions:
+Store the Gemini key as a server-side secret, then deploy the four functions:
 
 ```bash
 npx supabase secrets set GEMINI_API_KEY=your-gemini-key
 npx supabase functions deploy generate-lesson
 npx supabase functions deploy send-message
+npx supabase functions deploy generate-hint
+npx supabase functions deploy evaluate-answer
 ```
 
 The model defaults to `gemini-2.5-flash`; override it with an optional secret:
@@ -343,7 +345,8 @@ study-ai/
 │       └── App.tsx
 ├── supabase/
 │   ├── migrations/        Database schema and security policies
-│   ├── functions/         Shared helpers + generate-lesson, send-message
+│   ├── functions/         Shared helpers + generate-lesson, send-message,
+│   │                      generate-hint, evaluate-answer
 │   └── README.md          Supabase setup guide
 ├── README.md
 └── AGENTS.md
@@ -386,8 +389,11 @@ exact step.
 | `generate-quiz` | Creates practice questions |
 | `save-progress` | Saves learning progress |
 
-Phase 4 ships `generate-lesson` and `send-message`. Every function checks the
-student's token first, so only signed-in users can call the AI.
+Phase 4 ships `generate-lesson` and `send-message`; Phase 5 adds
+`generate-hint` and `evaluate-answer`. Every function checks the student's
+token first, so only signed-in users can call the AI. Checkpoint feedback is
+saved as ordinary chat messages, which gives the next tutor reply useful
+context.
 
 **Example request to `generate-lesson`**
 
@@ -419,6 +425,39 @@ student's token first, so only signed-in users can call the AI.
   ]
 }
 ```
+
+**Example request to `generate-hint`**
+
+```json
+{ "lessonId": "3f1b5c2a-6d4e-4f7a-9b8c-1d2e3f4a5b6c", "stepNumber": 2 }
+```
+
+**Example request to `evaluate-answer`**
+
+```json
+{
+  "lessonId": "3f1b5c2a-6d4e-4f7a-9b8c-1d2e3f4a5b6c",
+  "stepNumber": 2,
+  "answer": "Integrate with respect to y first, treating x as a constant."
+}
+```
+
+**Example evaluation response**
+
+```json
+{
+  "verdict": "correct",
+  "feedback": "Exactly — the inner differential tells you which variable to integrate first.",
+  "hint": null,
+  "follow_up_question": "What happens to x while you integrate with respect to y?",
+  "can_advance": true
+}
+```
+
+The app uses `can_advance` to show a **Continue** button. `verdict` is one of
+`correct`, `partial` or `incorrect`; a partial answer can still advance when the
+core idea is sound. The UI adds the feedback to the chat and keeps the student
+on the step when it is not good enough.
 
 ---
 
