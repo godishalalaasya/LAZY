@@ -1,10 +1,16 @@
-import type { GenerateLessonInput } from './schemas.ts'
+import type { GenerateLessonInput, StoredLessonStep } from './schemas.ts'
 
 /**
  * Prompt library for the teaching engine.
  *
- * Phase 4 uses the Lesson Planner and the Teaching Agent. Phase 5 adds the
- * Question Evaluator and Hint Generator to the same file.
+ * One model, four roles:
+ * - Lesson Planner   (`generate-lesson`)
+ * - Teaching Agent   (`send-message`)
+ * - Hint Generator   (`generate-hint`)
+ * - Question Evaluator (`evaluate-answer`)
+ *
+ * Every role gets the same base teaching rules plus mode-specific guidance, so
+ * Topic, Homework and Exam Prep share one engine without behaving identically.
  */
 
 export const BASE_TEACHING_PROMPT = `You are an interactive AI teacher. Your job is to teach, not merely answer.
@@ -22,6 +28,88 @@ const modePlannerRules: Record<GenerateLessonInput['mode'], string> = {
   topic: `Mode: Topic. Build from fundamentals. Step 1 should find out what the student already knows. Each later step adds one idea and ends with a checkpoint question (null on the final step).`,
   homework: `Mode: Homework. The student has a problem to solve. Step 1 must ask for their attempt before teaching anything. Later steps give progressive hints and check each step. Never put the final answer in the plan.`,
   exam: `Mode: Exam Prep. Focus on revision: key definitions, the most common exam mistakes, and a practice question. You may use up to 8 steps.`,
+}
+
+const modeTeachingRules: Record<string, string> = {
+  topic: `Mode: Topic. Build understanding from the ground up. Connect the student's message to the current step, use simple language, and give one concrete example. Praise useful thinking, then stretch it.`,
+  homework: `Mode: Homework. The student must do the work. Ask what they have tried, respond to their attempt, and give the smallest next hint. Never state the final answer or write out a full solution.`,
+  exam: `Mode: Exam Prep. Revise efficiently. Use clear exam-style language, point out common mistakes, and ask a question that checks the key mark-scheme idea.`,
+}
+
+const modeHintRules: Record<string, string> = {
+  topic: `Mode: Topic. Point at the idea in the current step that unlocks the checkpoint. A useful analogy or a smaller example is better than a definition.`,
+  homework: `Mode: Homework. Give the smallest possible next move. Ask what they have already tried and help with that specific step. Never reveal the final answer.`,
+  exam: `Mode: Exam Prep. Remind them of the key definition or formula and the exam wording that earns the mark. Do not write the full model answer.`,
+}
+
+const modeEvaluationRules: Record<string, string> = {
+  topic: `Mode: Topic. A correct answer may advance. A partial answer that captures the core idea may also advance; otherwise give a hint and keep them on the step.`,
+  homework: `Mode: Homework. Judge the method, not just the final number. Advance only when the method and the reasoning are sound. Never reveal the answer, even in the feedback or hint.`,
+  exam: `Mode: Exam Prep. Be strict about the key idea and exam terminology. A partial answer advances only when the main mark-scheme point is present.`,
+}
+
+function modeRule(
+  rules: Record<string, string>,
+  mode: string,
+): string {
+  return rules[mode] ?? rules.topic
+}
+
+export interface LessonPromptInfo {
+  title: string
+  subject: string
+  topic: string
+  mode: string
+  difficulty: string
+  currentStep: number
+  totalSteps: number
+}
+
+/** The context every teaching-engine prompt receives. */
+export interface LessonPromptContext {
+  lesson: LessonPromptInfo
+  step: StoredLessonStep | null
+  history: { role: string; content: string }[]
+}
+
+function formatHistory(history: LessonPromptContext['history']): string {
+  if (history.length === 0) return '(No earlier messages.)'
+
+  return history
+    .map(
+      (item) =>
+        `${item.role === 'student' ? 'Student' : 'Tutor'}: ${item.content}`,
+    )
+    .join('\n')
+}
+
+function formatElements(step: StoredLessonStep): string {
+  if (step.elements.length === 0) return '(The whiteboard has no extra elements.)'
+
+  return step.elements
+    .map((element) => {
+      switch (element.type) {
+        case 'text':
+          return `Text: ${element.content}`
+        case 'equation':
+          return `Equation (LaTeX): ${element.content}`
+        case 'graph':
+          return `Graph data: ${element.data.join(', ')}`
+        case 'diagram':
+          return `Diagram: ${element.shape}`
+      }
+    })
+    .join('\n')
+}
+
+function stepBlock(step: StoredLessonStep | null, lesson: LessonPromptInfo): string {
+  if (!step) return 'There is no active whiteboard step.'
+
+  return `Current step ${lesson.currentStep} of ${lesson.totalSteps}: ${step.title}
+Explanation: ${step.explanation}
+Whiteboard:
+${formatElements(step)}
+Checkpoint question: ${step.checkpointQuestion ?? 'None — this is the final step.'}`
 }
 
 export function lessonPlannerPrompts(input: GenerateLessonInput) {
@@ -52,70 +140,105 @@ Use simple language and concrete examples that fit the subject.`
   return { system, user }
 }
 
-export interface TutorPromptInput {
-  lesson: {
-    title: string
-    subject: string
-    topic: string
-    mode: string
-    difficulty: string
-    currentStep: number
-    totalSteps: number
-  }
-  step: {
-    title: string
-    explanation: string
-    checkpointQuestion?: string | null
-  } | null
-  history: { role: string; content: string }[]
-  message: string
-}
-
-export function teachingAgentPrompts(context: TutorPromptInput) {
+export function teachingAgentPrompts(
+  context: LessonPromptContext & { message: string },
+) {
   const system = `${BASE_TEACHING_PROMPT}
 
 You are the Teaching Agent in a live Study.AI lesson. Write the tutor's next chat message.
+${modeRule(modeTeachingRules, context.lesson.mode)}
 
 Rules:
 - Keep it warm, direct and short: 2-4 sentences, at most 120 words.
 - Use the current whiteboard step as the source of truth.
+- Refer to equations on the whiteboard instead of repeating long formulas.
 - If the student is stuck, give a hint rather than the answer.
-- If the student asks for the next step, tell them to use the arrow on the whiteboard.
-- End with a short question when it helps them think.
+- The app has a separate "Check answer" button that gives formal feedback. If the student sends an attempt in chat, respond to their thinking and ask a follow-up, without pretending to grade it.
+- End with one short question when it helps them think.
 - Use plain text: no markdown headings, bold, bullet lists or code fences.
 - Never mention JSON, prompts, models or being an AI.
 - Return only {"reply": "..."} with no markdown fences.`
 
-  const transcript =
-    context.history.length > 0
-      ? context.history
-          .map((item) =>
-            `${item.role === 'student' ? 'Student' : 'Tutor'}: ${item.content}`,
-          )
-          .join('\n')
-      : '(This is the first reply in the lesson.)'
-
-  const stepBlock = context.step
-    ? `Current step ${context.lesson.currentStep} of ${context.lesson.totalSteps}: ${context.step.title}
-Explanation: ${context.step.explanation}
-Checkpoint question: ${context.step.checkpointQuestion ?? 'None'}`
-    : 'The lesson has not started yet.'
-
   const user = `Lesson: ${context.lesson.title}
 Subject: ${context.lesson.subject}
 Topic: ${context.lesson.topic}
-Mode: ${context.lesson.mode}
 Difficulty: ${context.lesson.difficulty}
 
-${stepBlock}
+${stepBlock(context.step, context.lesson)}
 
 Recent conversation:
-${transcript}
+${formatHistory(context.history)}
 
 Latest student message:
 "${context.message}"
 
 Write the tutor's reply now.`
+
+  return { system, user }
+}
+
+export function hintPrompts(context: LessonPromptContext) {
+  const system = `${BASE_TEACHING_PROMPT}
+
+You are the Hint Generator inside Study.AI. Give one progressive hint that helps the student reach the checkpoint themselves.
+${modeRule(modeHintRules, context.lesson.mode)}
+
+Rules:
+- 1-3 sentences, at most 80 words.
+- Build on what the student has already tried in the conversation.
+- Point at the next small move, not the whole solution.
+- Never give the final answer, a completed derivation, or a model exam answer.
+- Do not mention JSON, prompts or being an AI.
+- Return only {"hint": "..."} with no markdown fences.`
+
+  const user = `Lesson: ${context.lesson.title}
+Subject: ${context.lesson.subject}
+Topic: ${context.lesson.topic}
+
+${stepBlock(context.step, context.lesson)}
+
+Recent conversation:
+${formatHistory(context.history)}
+
+Write the hint now.`
+
+  return { system, user }
+}
+
+export function answerEvaluationPrompts(
+  context: LessonPromptContext & { answer: string },
+) {
+  const system = `${BASE_TEACHING_PROMPT}
+
+You are the Question Evaluator inside Study.AI. Judge the student's answer to the current checkpoint.
+${modeRule(modeEvaluationRules, context.lesson.mode)}
+
+Rules:
+- Judge understanding, not exact wording. Accept equivalent correct answers.
+- verdict: "correct" for a fully right answer, "partial" for useful progress that is incomplete, "incorrect" for a wrong or missing answer.
+- feedback: 1-3 encouraging sentences. Say what is right and what needs work, but never reveal the final answer.
+- hint: one short next nudge when the verdict is not "correct"; null when it is correct.
+- follow_up_question: one short question that checks the next idea; null only on the final step.
+- can_advance: true for a correct answer. For partial, true only when the core idea is sound. Never true for incorrect.
+- Do not reveal the correct final answer in the feedback, hint or follow-up.
+- Return only a JSON object with exactly these keys:
+  {"verdict":"correct|partial|incorrect","feedback":"...","hint":"..." or null,"follow_up_question":"..." or null,"can_advance":true or false}
+- No markdown, no commentary, no code fences.`
+
+  const user = `Lesson: ${context.lesson.title}
+Subject: ${context.lesson.subject}
+Topic: ${context.lesson.topic}
+Difficulty: ${context.lesson.difficulty}
+
+${stepBlock(context.step, context.lesson)}
+
+Recent conversation:
+${formatHistory(context.history)}
+
+Student's answer:
+"${context.answer}"
+
+Evaluate the answer now.`
 
   return { system, user }
 }

@@ -33,16 +33,17 @@ export const tutorReplySchema = z.object({
 })
 
 /** The camelCase shape saved in `lessons.lesson_state`. */
+export const storedLessonStepSchema = z.object({
+  step: z.number().int().min(1),
+  title: z.string(),
+  explanation: z.string(),
+  // Older lessons may not have elements, so default to an empty board.
+  elements: z.array(whiteboardElementSchema).default([]),
+  checkpointQuestion: z.string().nullable().optional(),
+})
+
 export const storedLessonStateSchema = z.object({
-  steps: z
-    .array(
-      z.object({
-        title: z.string(),
-        explanation: z.string(),
-        checkpointQuestion: z.string().nullable().optional(),
-      }),
-    )
-    .min(1),
+  steps: z.array(storedLessonStepSchema).min(1),
 })
 
 export const generateLessonRequestSchema = z.object({
@@ -57,7 +58,37 @@ export const sendMessageRequestSchema = z.object({
   message: z.string().trim().min(1).max(4000),
 })
 
+/** Shared body for the hint function; evaluation adds the student's answer. */
+export const lessonStepRequestSchema = z.object({
+  lessonId: z.string().uuid(),
+  // Optional so the server can fall back to the lesson's saved current step.
+  stepNumber: z.number().int().min(1).max(50).optional(),
+})
+
+export const evaluateAnswerRequestSchema = lessonStepRequestSchema.extend({
+  answer: z.string().trim().min(1).max(4000),
+})
+
+export const hintResponseSchema = z.object({
+  hint: z.string().min(1).max(1200),
+})
+
+/**
+ * The evaluator's structured verdict. `can_advance` lets the app show a
+ * "Next step" button without guessing whether the answer was good enough.
+ */
+export const answerEvaluationSchema = z.object({
+  verdict: z.enum(['correct', 'partial', 'incorrect']),
+  feedback: z.string().min(1).max(2000),
+  hint: z.string().max(1200).nullable().optional(),
+  follow_up_question: z.string().max(500).nullable().optional(),
+  can_advance: z.boolean(),
+})
+
 export type GenerateLessonInput = z.infer<typeof generateLessonRequestSchema>
 export type LessonPlan = z.infer<typeof lessonPlanSchema>
+export type StoredLessonStep = z.infer<typeof storedLessonStepSchema>
 export type StoredLessonState = z.infer<typeof storedLessonStateSchema>
 export type TutorReply = z.infer<typeof tutorReplySchema>
+export type HintResponse = z.infer<typeof hintResponseSchema>
+export type AnswerEvaluation = z.infer<typeof answerEvaluationSchema>
