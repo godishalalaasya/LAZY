@@ -1,4 +1,5 @@
 import {
+  FileText,
   Flame,
   GraduationCap,
   Home,
@@ -20,6 +21,7 @@ interface SidebarProps {
 const navigation = [
   { name: 'Home', to: '/', icon: Home, end: true },
   { name: 'Dashboard', to: '/dashboard', icon: LayoutDashboard, end: false },
+  { name: 'Documents', to: '/documents', icon: FileText, end: false },
   { name: 'Settings', to: '/settings', icon: Settings, end: false },
 ]
 

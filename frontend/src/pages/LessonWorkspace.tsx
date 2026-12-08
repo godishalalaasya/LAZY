@@ -15,6 +15,8 @@ import ChatPanel from '../components/lesson/ChatPanel'
 import WhiteboardPanel from '../components/lesson/WhiteboardPanel'
 import type { CheckpointAction } from '../components/lesson/CheckpointCard'
 import { buildTutorReply } from '../data/mockLessons'
+import { buildDemoDocumentReply } from '../lib/demoDocumentReply'
+import { toSourceReferences } from '../lib/documentSources'
 import { buildDemoHint, evaluateDemoAnswer } from '../lib/demoTeaching'
 import { formatEvaluationMessage } from '../lib/checkpointMessage'
 import {
@@ -22,15 +24,18 @@ import {
   loadLesson,
   saveLessonProgress,
 } from '../services/lessonService'
+import { retrieveDocumentContext, listDocuments } from '../services/documentService'
 import {
   evaluateAnswer,
   generateHint,
   generateTutorReply,
 } from '../services/aiService'
+import type { DocumentSummary } from '../types/document'
 import type {
   AnswerEvaluation,
   AnswerEvaluationState,
   LessonDetail,
+  SourceReference,
 } from '../types/lesson'
 
 type WorkspaceTab = 'board' | 'chat'
@@ -59,6 +64,10 @@ export default function LessonWorkspace() {
   // Highest step reached in this visit. The history drawer uses it so that
   // going backwards does not make later steps look unvisited.
   const [highestStepSeen, setHighestStepSeen] = useState(1)
+
+  // Phase 7: documents the tutor can answer from.
+  const [documents, setDocuments] = useState<DocumentSummary[]>([])
+  const [selectedDocumentId, setSelectedDocumentId] = useState<string | null>(null)
 
   // Phase 5 checkpoint state. Feedback always belongs to one step, so every
   // navigation clears it instead of letting it appear under the wrong idea.
@@ -118,6 +127,28 @@ export default function LessonWorkspace() {
       active = false
     }
   }, [lessonId, reloadKey])
+
+  // Load the document library once. If this fails, the lesson still works; the
+  // chat simply offers no document picker.
+  useEffect(() => {
+    let active = true
+
+    listDocuments()
+      .then((next) => {
+        if (!active) return
+        setDocuments(next)
+        setSelectedDocumentId((current) =>
+          current && next.some((document) => document.id === current) ? current : null,
+        )
+      })
+      .catch((error) => {
+        console.warn('Could not load documents for this lesson:', error)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
 
   /** Update the screen; the database is written separately. */
   const applyLesson = (next: LessonDetail) => {
@@ -334,19 +365,37 @@ export default function LessonWorkspace() {
         if (!latest || latest.id !== lessonIdAtSend) return
 
         let reply: string
+        let sources: SourceReference[] = []
+
         if (isDemo) {
           // A short pause makes the mock tutor feel like it is thinking.
           await wait(900)
           const afterWait = lessonRef.current
           if (!afterWait || afterWait.id !== lessonIdAtSend) return
           reply = buildTutorReply(afterWait, content)
+
+          // Demo mode has no Edge Function, so retrieve pages locally.
+          if (selectedDocumentId) {
+            const context = await retrieveDocumentContext(selectedDocumentId, content)
+            if (context) {
+              reply = buildDemoDocumentReply(reply, context)
+              sources = toSourceReferences(context.passages)
+            }
+          }
         } else {
           // The Edge Function loads the lesson and recent chat with RLS, then
-          // asks Gemini to write the next teaching reply.
-          reply = await generateTutorReply(lessonIdAtSend, content)
+          // asks Gemini to write the next teaching reply. When a document is
+          // selected it also retrieves the best-matching pages and cites them.
+          const result = await generateTutorReply(
+            lessonIdAtSend,
+            content,
+            selectedDocumentId ?? undefined,
+          )
+          reply = result.reply
+          sources = result.sources
         }
 
-        const tutorMessage = await appendMessage(lessonIdAtSend, 'tutor', reply)
+        const tutorMessage = await appendMessage(lessonIdAtSend, 'tutor', reply, sources)
         const afterReply = lessonRef.current
 
         if (!afterReply || afterReply.id !== lessonIdAtSend) return
@@ -612,6 +661,9 @@ export default function LessonWorkspace() {
             onSend={sendMessage}
             focusKey={focusKey}
             active={activeTab === 'chat'}
+            documents={documents}
+            selectedDocumentId={selectedDocumentId}
+            onSelectDocument={setSelectedDocumentId}
           />
         </aside>
       </main>

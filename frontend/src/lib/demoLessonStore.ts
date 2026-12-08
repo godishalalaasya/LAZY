@@ -1,5 +1,6 @@
 import { recentLessons } from '../data/mock'
 import { buildSeedLessons } from '../data/mockLessons'
+import { parseSourceReferences } from './documentSources'
 import { parseLessonState } from './lessonState'
 import type { LessonDetail, LessonSummary } from '../types/lesson'
 
@@ -77,7 +78,15 @@ function prepareLesson(lesson: LessonDetail): LessonDetail | null {
   if (!steps) return null
 
   const currentStep = Math.min(Math.max(lesson.currentStep, 1), steps.length)
-  return { ...lesson, currentStep, steps }
+
+  // `sessionStorage` may hold messages from before citations existed, or junk.
+  // Validate the page references before React renders them.
+  const messages = lesson.messages.map((message) => ({
+    ...message,
+    sources: parseSourceReferences(message.sources),
+  }))
+
+  return { ...lesson, currentStep, steps, messages }
 }
 
 /** Load a saved copy first, then fall back to the seeded lesson. */

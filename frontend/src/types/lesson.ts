@@ -38,7 +38,18 @@ export interface ChatMessage {
   id: string
   role: 'student' | 'tutor'
   content: string
+  /**
+   * Page references attached to a tutor reply (Phase 7). Optional because older
+   * demo lessons were saved before citations existed.
+   */
+  sources?: SourceReference[]
   createdAt: string
+}
+
+/** A page citation under a tutor reply, pointing at an uploaded document. */
+export interface SourceReference {
+  pageNumber: number
+  snippet: string
 }
 
 export interface LessonDetail {

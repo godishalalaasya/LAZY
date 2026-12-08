@@ -40,6 +40,17 @@ export const aiLessonSchema = z.object({
 
 export const aiTutorReplySchema = z.object({
   reply: z.string().trim().min(1).max(4000),
+  // Present when the tutor answered from an attached document. The Edge
+  // Function builds these citations; the model only writes the reply text.
+  sources: z
+    .array(
+      z.object({
+        pageNumber: z.number().int().min(1),
+        snippet: z.string().max(500),
+      }),
+    )
+    .max(4)
+    .optional(),
 })
 
 export const aiHintSchema = z.object({

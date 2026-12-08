@@ -6,7 +6,11 @@ import {
   aiTutorReplySchema,
   toAnswerEvaluation,
 } from '../lib/aiSchemas'
-import type { AnswerEvaluation, CreateLessonInput } from '../types/lesson'
+import type {
+  AnswerEvaluation,
+  CreateLessonInput,
+  SourceReference,
+} from '../types/lesson'
 import { supabase } from './supabase'
 
 /**
@@ -86,13 +90,20 @@ export async function generateLessonPlan(
 export async function generateTutorReply(
   lessonId: string,
   message: string,
-): Promise<string> {
+  documentId?: string,
+): Promise<{ reply: string; sources: SourceReference[] }> {
   if (!supabase) {
     throw new Error('AI replies need Supabase. Add your project keys to frontend/.env.')
   }
 
   const { data, error } = await supabase.functions.invoke('send-message', {
-    body: { lessonId, message },
+    body: {
+      lessonId,
+      message,
+      // Optional: when present, the function retrieves the best matching pages
+      // from this document and cites them in the reply.
+      ...(documentId ? { documentId } : {}),
+    },
   })
 
   if (error) {
@@ -104,7 +115,10 @@ export async function generateTutorReply(
     throw new Error('The tutor sent an unexpected reply. Please try again.')
   }
 
-  return parsed.data.reply
+  return {
+    reply: parsed.data.reply,
+    sources: parsed.data.sources ?? [],
+  }
 }
 
 /** Ask for one progressive hint for the current checkpoint. */

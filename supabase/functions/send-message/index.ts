@@ -1,4 +1,5 @@
 import { createUserClient } from '../_shared/auth.ts'
+import { retrieveDocumentContext, toSourceReferences } from '../_shared/documents.ts'
 import {
   errorResponse,
   handleOptions,
@@ -13,12 +14,16 @@ import { sendMessageRequestSchema, tutorReplySchema } from '../_shared/schemas.t
 /**
  * POST /functions/v1/send-message
  *
- * Body: { lessonId, message }
- * Returns: { reply }
+ * Body: { lessonId, message, documentId? }
+ * Returns: { reply, sources }
  *
  * The function reads the lesson and the last few messages with the student's
  * own access token, so RLS guarantees they can only teach from their own
  * lesson. That conversation history is sent to Gemini as context.
+ *
+ * When `documentId` is present, the best-matching pages are retrieved with
+ * PostgreSQL full-text search and added to the prompt. The model cites pages in
+ * its reply, and `sources` gives the UI the chips to show underneath.
  */
 Deno.serve(async (req) => {
   const preflight = handleOptions(req)
@@ -42,9 +47,19 @@ Deno.serve(async (req) => {
       latestStudentMessage: input.data.message,
     })
 
+    // RLS also applies here: the retrieved document must belong to this student.
+    const document = input.data.documentId
+      ? await retrieveDocumentContext(
+          client,
+          input.data.documentId,
+          input.data.message,
+        )
+      : null
+
     const { system, user } = teachingAgentPrompts({
       ...context,
       message: input.data.message,
+      document,
     })
 
     const reply = await generateJson({
@@ -55,7 +70,10 @@ Deno.serve(async (req) => {
       maxOutputTokens: 1024,
     })
 
-    return jsonResponse(reply)
+    return jsonResponse({
+      ...reply,
+      sources: document ? toSourceReferences(document) : [],
+    })
   } catch (error) {
     return errorResponse(error)
   }

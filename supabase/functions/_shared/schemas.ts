@@ -85,6 +85,8 @@ export const generateLessonRequestSchema = z.object({
 export const sendMessageRequestSchema = z.object({
   lessonId: z.string().uuid(),
   message: z.string().trim().min(1).max(4000),
+  // Optional: answer using the student's uploaded document and cite its pages.
+  documentId: z.string().uuid().optional(),
 })
 
 /** Shared body for the hint function; evaluation adds the student's answer. */

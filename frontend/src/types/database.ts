@@ -33,5 +33,30 @@ export interface MessageRow {
   lesson_id: string
   role: 'student' | 'tutor'
   content: string
+  /** Page citations for a tutor reply (added in Phase 7). */
+  sources?: unknown
+  created_at: string
+}
+
+/** Shape of a row in `public.documents`. */
+export interface DocumentRow {
+  id: string
+  user_id: string
+  filename: string
+  file_path: string
+  mime_type: string
+  size_bytes: number
+  page_count: number
+  created_at: string
+  updated_at: string
+}
+
+/** Shape of a row in `public.document_chunks`. */
+export interface DocumentChunkRow {
+  id: string
+  document_id: string
+  page_number: number
+  chunk_index: number
+  content: string
   created_at: string
 }

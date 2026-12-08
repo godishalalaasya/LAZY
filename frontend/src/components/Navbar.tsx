@@ -9,6 +9,7 @@ interface NavbarProps {
 const pageTitles: Record<string, string> = {
   '/': 'Home',
   '/dashboard': 'Dashboard',
+  '/documents': 'Documents',
   '/lessons/new': 'New lesson',
   '/settings': 'Settings',
 }

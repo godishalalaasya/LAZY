@@ -1,6 +1,7 @@
 import { createChatMessage, createCustomLesson } from '../data/mockLessons'
 import { toLessonSteps } from '../lib/aiSchemas'
 import { buildLessonIntro } from '../lib/lessonIntro'
+import { parseSourceReferences } from '../lib/documentSources'
 import {
   getLessonSummaries,
   loadLesson as loadDemoLesson,
@@ -45,6 +46,7 @@ function toChatMessage(row: MessageRow): ChatMessage {
     id: row.id,
     role: row.role,
     content: row.content,
+    sources: parseSourceReferences(row.sources),
     createdAt: row.created_at,
   }
 }
@@ -202,22 +204,32 @@ export async function appendMessage(
   lessonId: string,
   role: ChatMessage['role'],
   content: string,
+  sources: ChatMessage['sources'] = [],
 ): Promise<ChatMessage> {
   if (!supabase) {
     const current = loadDemoLesson(lessonId)
     if (!current) throw new Error('That lesson is no longer available.')
 
     const message = createChatMessage(role, content)
+    const saved: ChatMessage = sources.length > 0 ? { ...message, sources } : message
+
     saveDemoLesson({
       ...current,
-      messages: [...current.messages, message],
+      messages: [...current.messages, saved],
     })
-    return message
+    return saved
   }
 
   const { data, error } = await getClient()
     .from('messages')
-    .insert({ lesson_id: lessonId, role, content })
+    .insert({
+      lesson_id: lessonId,
+      role,
+      content,
+      // Older databases may not have the Phase 7 column yet. Sending only when
+      // needed keeps ordinary replies working until the migration is applied.
+      ...(sources.length > 0 ? { sources } : {}),
+    })
     .select()
     .single()
 

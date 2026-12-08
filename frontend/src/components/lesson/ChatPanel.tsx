@@ -1,6 +1,7 @@
-import { Send, Sparkles } from 'lucide-react'
+import { BookOpen, FileText, Send, Sparkles } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../../context/useAuth'
+import type { DocumentSummary } from '../../types/document'
 import type { ChatMessage } from '../../types/lesson'
 
 interface ChatPanelProps {
@@ -11,6 +12,10 @@ interface ChatPanelProps {
   focusKey: number
   /** True while this panel is the visible mobile tab. */
   active: boolean
+  /** Uploaded documents the tutor can answer from. */
+  documents: DocumentSummary[]
+  selectedDocumentId: string | null
+  onSelectDocument: (documentId: string | null) => void
 }
 
 const quickPrompts = ['Give me a hint', 'Show me an example', "I'm ready"]
@@ -31,6 +36,9 @@ export default function ChatPanel({
   onSend,
   focusKey,
   active,
+  documents,
+  selectedDocumentId,
+  onSelectDocument,
 }: ChatPanelProps) {
   const { isDemo } = useAuth()
   const [draft, setDraft] = useState('')
@@ -107,6 +115,22 @@ export default function ChatPanel({
                 >
                   {message.content}
                 </div>
+
+                {isTutor && message.sources && message.sources.length > 0 && (
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {message.sources.map((source) => (
+                      <span
+                        key={source.pageNumber}
+                        title={source.snippet}
+                        className="inline-flex max-w-full items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-500"
+                      >
+                        <FileText size={10} className="shrink-0" />
+                        Page {source.pageNumber}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
                 <p className="mt-1 px-1 text-[10px] text-slate-400">
                   {isTutor ? 'Tutor' : 'You'} · {formatClock(message.createdAt)}
                 </p>
@@ -132,6 +156,32 @@ export default function ChatPanel({
       </div>
 
       <div className="shrink-0 border-t border-slate-200 bg-white">
+        {documents.length > 0 && (
+          <div className="flex items-center gap-2 border-b border-slate-100 bg-slate-50/70 px-3 py-2">
+            <BookOpen size={14} className="shrink-0 text-slate-400" />
+            <label
+              htmlFor="chat-document"
+              className="shrink-0 text-[11px] font-semibold text-slate-500"
+            >
+              Answer from
+            </label>
+            <select
+              id="chat-document"
+              value={selectedDocumentId ?? ''}
+              onChange={(event) => onSelectDocument(event.target.value || null)}
+              disabled={pending}
+              className="min-w-0 flex-1 truncate rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 outline-none transition focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100 disabled:opacity-60"
+            >
+              <option value="">Lesson only</option>
+              {documents.map((document) => (
+                <option key={document.id} value={document.id}>
+                  {document.filename}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
         <div className="flex gap-2 overflow-x-auto px-3 pt-3">
           {quickPrompts.map((prompt) => (
             <button
@@ -180,9 +230,11 @@ export default function ChatPanel({
             </button>
           </div>
           <p className="mt-2 px-1 text-[10px] text-slate-400">
-            {isDemo
-              ? 'Enter to send · Shift + Enter for a new line. Replies are simulated.'
-              : 'Enter to send · Shift + Enter for a new line. The tutor uses your recent messages as context.'}
+            {selectedDocumentId
+              ? 'The tutor will search the selected document and cite page numbers.'
+              : isDemo
+                ? 'Enter to send · Shift + Enter for a new line. Replies are simulated.'
+                : 'Enter to send · Shift + Enter for a new line. The tutor uses your recent messages as context.'}
           </p>
         </form>
       </div>
