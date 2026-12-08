@@ -46,7 +46,7 @@ One codebase runs as a **website**, an **installable app (PWA)** and an **Androi
 
 ## Project status
 
-The app is being built in 12 phases. Phases 1–5 are complete and the app runs today in either **demo mode** (no setup) or with a real Supabase + Gemini backend.
+The app is being built in 12 phases. Phases 1–6 are complete and the app runs today in either **demo mode** (no setup) or with a real Supabase + Gemini backend.
 
 | Phase | What it adds | Status |
 | --- | --- | --- |
@@ -55,8 +55,8 @@ The app is being built in 12 phases. Phases 1–5 are complete and the app runs 
 | 3 | Supabase accounts, profiles, saved lessons and messages | ✅ Complete |
 | 4 | Gemini lesson planner (`generate-lesson`) and tutor replies (`send-message`) | ✅ Complete |
 | 5 | Teaching engine: hints (`generate-hint`), answer checks (`evaluate-answer`) and follow-up questions | ✅ Complete |
-| 6 | Real whiteboard rendering with KaTeX and Recharts | ⏳ Next |
-| 7 | PDF/photo upload, OCR and document-aware answers | Planned |
+| 6 | Real whiteboard: KaTeX, Recharts, SVG diagrams and step history | ✅ Complete |
+| 7 | PDF/photo upload, OCR and document-aware answers | ⏳ Next |
 | 8 | Voice tutor | Planned |
 | 9 | Exam Prep, quizzes and mastery tracking | Planned |
 | 10 | Installable PWA | Planned |
@@ -80,8 +80,10 @@ live today.
 - Gives progressive hints without revealing the solution
 
 ### 🖍️ Interactive Whiteboard
-- Renders explanations visually: text, LaTeX equations, graphs and SVG diagrams
-- Step navigation and whiteboard history
+- Renders explanations visually: text, KaTeX equations, Recharts graphs and hand-built SVG diagrams
+- Built-in diagrams cover right triangles, unit circles, sine waves, number lines, process diagrams, bar charts, molecules and coordinate axes
+- Step navigation plus a visited-step history drawer
+- Unknown element types become a small placeholder instead of breaking the lesson
 - The AI sends structured instructions, never code, so rendering is safe and predictable
 
 ### 📚 Learning Material
@@ -131,6 +133,14 @@ Student asks a question or picks a topic
 ```
 
 Lesson progress is stored separately from chat messages, so you can close the app and resume from the exact step you left.
+
+The whiteboard takes four structured element types: `text`, `equation`, `graph` and
+`diagram`. Equations are typeset with KaTeX, graphs with Recharts, and diagram
+descriptions are matched to safe, hand-built SVG drawings — the AI never sends
+code. If one element is malformed or uses a type the app does not know yet, it
+becomes a small placeholder and the rest of the lesson still works. The **History**
+button lists the steps you have already visited, while the dots in the footer let
+you move around the whole lesson.
 
 ---
 
@@ -207,9 +217,9 @@ Add the Gemini wrapper and the first Edge Functions. Handle conversation history
 Add checkpoint hints, structured answer feedback, follow-up questions and mode-specific teaching prompts.
 **Result:** an AI that checks understanding before moving on.
 
-### Phase 6: Whiteboard
-Render text, equations, graphs and SVG diagrams from validated AI output, with step navigation and history.
-**Result:** visual explanations.
+### Phase 6: Whiteboard ✅
+Render text, KaTeX equations, Recharts graphs and SVG diagrams from validated AI output, add a visited-step history drawer and handle unknown element types gracefully.
+**Result:** visual explanations that stay readable even when one element is malformed or from a newer version.
 
 ### Phase 7: Learning material
 Upload PDFs and images, extract text, run OCR, split into sections and retrieve relevant parts for answers.
@@ -314,6 +324,25 @@ npm run dev
 
 Open the URL shown in your terminal.
 
+### 6. Try the whiteboard
+
+No Supabase account is needed for this check. In the dashboard, open
+**Understanding Double Integration**:
+
+1. **Step 1** shows a typeset KaTeX integral and a number-line diagram.
+2. **Step 2** shows a LaTeX fraction with square brackets.
+3. **Step 4** shows a coordinate-axes SVG diagram.
+4. **Step 5** shows a Recharts graph with a tooltip.
+
+Move forward a few steps and press **History** in the whiteboard header. It shows
+the steps you have already visited, and clicking one jumps back without spoiling
+future step titles.
+
+To see the graceful fallback, open DevTools → **Application** → **Session
+Storage** → `study-ai:lesson:double-integration`, change an equation to broken
+LaTeX such as `\frac{`, or add an element with `"type": "video"`, then reload.
+Only that item should show a fallback; the rest of the step still works.
+
 ### Build for Android
 
 ```bash
@@ -335,12 +364,14 @@ Requires Android Studio and the Android SDK.
 study-ai/
 ├── frontend/
 │   └── src/
-│       ├── components/    Layout, Sidebar, Navbar, ProtectedRoute, lesson panels
+│       ├── components/    Layout, Sidebar, Navbar, ProtectedRoute, lesson panels,
+│       │                  whiteboard/ (KaTeX, Recharts, SVG diagrams)
 │       ├── context/       AuthProvider, auth context, useAuth hook
 │       ├── pages/         Home, Dashboard, LessonWorkspace, NewLesson,
 │       │                  Settings, Auth (login + signup)
 │       ├── services/      supabase, aiService, authService, lessonService
-│       ├── lib/           env, AI/lesson Zod schemas, demo store, date helpers
+│       ├── lib/           env, AI/lesson/whiteboard Zod schemas, demo store,
+│       │                  date and demo-teaching helpers
 │       ├── types/         lesson, profile and database row types
 │       └── App.tsx
 ├── supabase/
@@ -363,12 +394,13 @@ study-ai/
 | `messages` | Chat history for each lesson |
 | `documents` | Uploaded files *(Phase 7)* |
 | `document_chunks` | Searchable text sections with page numbers *(Phase 7)* |
-| `whiteboard_elements` | Whiteboard content for each lesson step *(Phase 6)* |
+| `whiteboard_elements` | Reserved for a later split; Phase 6 keeps whiteboard content in `lessons.lesson_state` |
 | `quizzes` | Generated practice questions *(Phase 9)* |
 | `quiz_attempts` | Student answers and scores *(Phase 9)* |
 | `learning_progress` | Mastery level for each topic *(Phase 9)* |
 
-Phase 3 ships the first three tables; the rest arrive with their phases.
+Phase 3 ships the first three tables. Whiteboard content arrived in Phase 6 as
+part of `lessons.lesson_state`; the remaining tables arrive with their phases.
 Row Level Security is enabled on every table, so each student can only see
 their own data. Lesson steps live in `lessons.lesson_state` (validated with Zod)
 and are stored separately from chat messages, so a lesson can resume at an
@@ -384,16 +416,19 @@ exact step.
 | `send-message` | Handles student questions |
 | `evaluate-answer` | Checks student answers |
 | `generate-hint` | Gives a clue without the answer |
-| `generate-whiteboard` | Produces visual instructions |
+| `generate-whiteboard` | Planned; `generate-lesson` already returns whiteboard elements |
 | `process-document` | Processes uploaded documents |
 | `generate-quiz` | Creates practice questions |
 | `save-progress` | Saves learning progress |
 
 Phase 4 ships `generate-lesson` and `send-message`; Phase 5 adds
-`generate-hint` and `evaluate-answer`. Every function checks the student's
-token first, so only signed-in users can call the AI. Checkpoint feedback is
-saved as ordinary chat messages, which gives the next tutor reply useful
-context.
+`generate-hint` and `evaluate-answer`. Phase 6 needed no new function: the planner
+already returns the whiteboard element contract. The frontend and the shared
+stored-state schema now turn unknown or malformed element types into safe
+placeholders, so a lesson made by a newer version can still load and use hints.
+Every function checks the student's token first, so only signed-in users can call
+the AI. Checkpoint feedback is saved as ordinary chat messages, which gives the
+next tutor reply useful context.
 
 **Example request to `generate-lesson`**
 

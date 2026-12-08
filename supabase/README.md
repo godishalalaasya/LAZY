@@ -166,6 +166,11 @@ The prompt roles live in `_shared/prompts.ts`: Lesson Planner, Teaching Agent,
 Hint Generator and Question Evaluator. They share one base prompt but receive
 mode-specific rules for Topic, Homework and Exam Prep.
 
+Phase 6 adds no Edge Function. The whiteboard renderers live in the frontend.
+This folder only gained a more tolerant stored-state parser in
+`_shared/schemas.ts`: an unknown whiteboard element type is replaced with a safe
+placeholder, so hints and answer checks keep working for older or newer lessons.
+
 If Gemini returns 429 (free-tier rate limit), the app shows “The AI is busy
 right now” and the student can try again. That is expected on a busy free tier.
 
@@ -209,3 +214,8 @@ Phase 5 hints and answer checks also fall back to small keyword heuristics in
 `frontend/src/lib/demoTeaching.ts`. They only keep the checkpoint UI clickable
 in demo mode; the real Gemini evaluator is used as soon as Supabase is
 configured.
+
+Phase 6 whiteboard rendering works in both modes. The hand-written
+`double-integration` lesson includes LaTeX equations, a Recharts graph and two
+SVG diagrams, so you can test the board without any backend setup. Open it from
+the dashboard and try the **History** button in the whiteboard header.
