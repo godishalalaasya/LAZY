@@ -46,7 +46,7 @@ One codebase runs as a **website**, an **installable app (PWA)** and an **Androi
 
 ## Project status
 
-The app is being built in 12 phases. Phases 1–6 are complete and the app runs today in either **demo mode** (no setup) or with a real Supabase + Gemini backend.
+The app is being built in 12 phases. Phases 1–7 are complete and the app runs today in either **demo mode** (no setup) or with a real Supabase + Gemini backend.
 
 | Phase | What it adds | Status |
 | --- | --- | --- |
@@ -56,8 +56,8 @@ The app is being built in 12 phases. Phases 1–6 are complete and the app runs 
 | 4 | Gemini lesson planner (`generate-lesson`) and tutor replies (`send-message`) | ✅ Complete |
 | 5 | Teaching engine: hints (`generate-hint`), answer checks (`evaluate-answer`) and follow-up questions | ✅ Complete |
 | 6 | Real whiteboard: KaTeX, Recharts, SVG diagrams and step history | ✅ Complete |
-| 7 | PDF/photo upload, OCR and document-aware answers | ⏳ Next |
-| 8 | Voice tutor | Planned |
+| 7 | PDF/photo upload, OCR, page chunks and document-aware answers | ✅ Complete |
+| 8 | Voice tutor | ⏳ Next |
 | 9 | Exam Prep, quizzes and mastery tracking | Planned |
 | 10 | Installable PWA | Planned |
 | 11 | Android build with Capacitor | Planned |
@@ -87,10 +87,11 @@ live today.
 - The AI sends structured instructions, never code, so rendering is safe and predictable
 
 ### 📚 Learning Material
-- Upload PDFs or photos of textbook pages
-- Extracts text from digital PDFs and runs OCR on scans
-- Finds the relevant sections for each question and answers with **page references**
-- Lets you correct OCR mistakes before using the text
+- Upload PDFs or photos of textbook pages, up to 10 MB
+- Extracts text from digital PDFs with PDF.js and runs Tesseract OCR on photos and scanned pages
+- Lets you correct OCR mistakes page by page before saving
+- Splits each page into overlapping chunks and stores them with page numbers
+- Finds the relevant sections for each question with PostgreSQL full-text search and answers with **page references** and source chips
 
 ### 🎙️ Voice Tutor
 - Push-to-talk: speak your question, hear the answer
@@ -133,6 +134,13 @@ Student asks a question or picks a topic
 ```
 
 Lesson progress is stored separately from chat messages, so you can close the app and resume from the exact step you left.
+
+Uploaded documents follow the same idea. The browser extracts the text and splits
+each page into overlapping chunks. When you pick a document in the tutor chat,
+`send-message` searches those chunks with PostgreSQL full-text search, adds the
+best pages to the prompt, and saves the page numbers as source chips
+under the reply. Nothing about the original file is sent to Gemini — only the
+few matching extracts.
 
 The whiteboard takes four structured element types: `text`, `equation`, `graph` and
 `diagram`. Equations are typeset with KaTeX, graphs with Recharts, and diagram
@@ -221,9 +229,9 @@ Add checkpoint hints, structured answer feedback, follow-up questions and mode-s
 Render text, KaTeX equations, Recharts graphs and SVG diagrams from validated AI output, add a visited-step history drawer and handle unknown element types gracefully.
 **Result:** visual explanations that stay readable even when one element is malformed or from a newer version.
 
-### Phase 7: Learning material
-Upload PDFs and images, extract text, run OCR, split into sections and retrieve relevant parts for answers.
-**Result:** a tutor that understands your notes.
+### Phase 7: Learning material ✅
+Upload PDFs and photos, extract text with PDF.js, run Tesseract OCR on scans, review the text, split it into page-aware chunks and retrieve the best passages for each tutor reply.
+**Result:** a tutor that understands your notes and cites page numbers, with a browser-only extraction step that keeps files private.
 
 ### Phase 8: Voice
 Add the microphone interface, speech recognition, spoken answers and interruption handling.
@@ -276,7 +284,12 @@ If you skip this step the app still runs in **demo mode** — no accounts, and l
 
 ### 3. Set up the database
 
-The Phase 3 migration creates `profiles`, `lessons` and `messages` with Row Level Security. You can paste it into the Supabase **SQL Editor**, or use the CLI:
+There are two migrations. Run them **in order**:
+
+1. [`20261207000000_phase3_auth_and_lessons.sql`](./supabase/migrations/20261207000000_phase3_auth_and_lessons.sql) creates `profiles`, `lessons` and `messages` with Row Level Security.
+2. [`20261208000000_phase7_documents.sql`](./supabase/migrations/20261208000000_phase7_documents.sql) creates `documents`, `document_chunks`, the full-text search function, the private `documents` Storage bucket and its policies, and adds page citations to messages.
+
+Paste each file into the Supabase **SQL Editor**, or use the CLI:
 
 ```bash
 npx supabase init          # once, creates supabase/config.toml
@@ -284,7 +297,7 @@ npx supabase link --project-ref <your-project-ref>
 npx supabase db push
 ```
 
-Full instructions, auth settings and a policy walkthrough: [`supabase/README.md`](./supabase/README.md).
+Full instructions, auth settings, storage policies and a policy walkthrough: [`supabase/README.md`](./supabase/README.md).
 
 ### 4. Deploy the backend functions
 
@@ -312,9 +325,10 @@ npx supabase secrets set GEMINI_MODEL=gemini-2.5-flash
 ```
 
 Each function verifies the student's Supabase token before calling Gemini, so
-they must be deployed normally (JWT verification stays on). Full instructions,
-local testing and the request/response contracts are in
-[`supabase/README.md`](./supabase/README.md).
+they must be deployed normally (JWT verification stays on). Phase 7 adds no new
+function, but **redeploy `send-message`** so document retrieval and page citations
+are live. Full instructions, local testing and the request/response contracts are
+in [`supabase/README.md`](./supabase/README.md).
 
 ### 5. Start the app
 
@@ -343,6 +357,21 @@ Storage** → `study-ai:lesson:double-integration`, change an equation to broken
 LaTeX such as `\frac{`, or add an element with `"type": "video"`, then reload.
 Only that item should show a fallback; the rest of the step still works.
 
+### 7. Try documents
+
+1. Open **Documents** in the sidebar.
+2. Upload a digital PDF (under 10 MB). The text is read in your browser; review it page by page and fix any mistakes.
+3. Save it to the library, then open a lesson and pick the document under **Answer from** in the chat footer.
+4. Ask a question about the document. The reply should mention a page, and the page chips under the message show the source extracts.
+
+A photo (PNG, JPG or WebP) uses Tesseract OCR, which downloads English language
+data on first use. A scanned PDF does the same page by page. Both need a network
+connection and may take a few seconds.
+
+In demo mode the extracted text lives in `sessionStorage`, so it disappears when
+the tab closes. With Supabase configured, the original file goes into the private
+`documents` bucket and the chunks go into `document_chunks` with RLS.
+
 ### Build for Android
 
 ```bash
@@ -365,17 +394,20 @@ study-ai/
 ├── frontend/
 │   └── src/
 │       ├── components/    Layout, Sidebar, Navbar, ProtectedRoute, lesson panels,
-│       │                  whiteboard/ (KaTeX, Recharts, SVG diagrams)
+│       │                  whiteboard/ (KaTeX, Recharts, SVG diagrams),
+│       │                  FileUploader, DocumentViewer
 │       ├── context/       AuthProvider, auth context, useAuth hook
-│       ├── pages/         Home, Dashboard, LessonWorkspace, NewLesson,
-│       │                  Settings, Auth (login + signup)
-│       ├── services/      supabase, aiService, authService, lessonService
-│       ├── lib/           env, AI/lesson/whiteboard Zod schemas, demo store,
-│       │                  date and demo-teaching helpers
-│       ├── types/         lesson, profile and database row types
+│       ├── pages/         Home, Dashboard, Documents, LessonWorkspace,
+│       │                  NewLesson, Settings, Auth (login + signup)
+│       ├── services/      supabase, aiService, authService, lessonService,
+│       │                  documentService
+│       ├── lib/           env, AI/lesson/whiteboard/document Zod schemas,
+│       │                  demo stores, date and demo-teaching helpers
+│       ├── utils/         pdfExtractor, imageOCR, textChunker
+│       ├── types/         lesson, document, profile and database row types
 │       └── App.tsx
 ├── supabase/
-│   ├── migrations/        Database schema and security policies
+│   ├── migrations/        Database schema, storage policies and indexes
 │   ├── functions/         Shared helpers + generate-lesson, send-message,
 │   │                      generate-hint, evaluate-answer
 │   └── README.md          Supabase setup guide
@@ -392,19 +424,24 @@ study-ai/
 | `profiles` | Student account details and preferences |
 | `lessons` | Lessons with mode, subject and current step |
 | `messages` | Chat history for each lesson |
-| `documents` | Uploaded files *(Phase 7)* |
-| `document_chunks` | Searchable text sections with page numbers *(Phase 7)* |
-| `whiteboard_elements` | Reserved for a later split; Phase 6 keeps whiteboard content in `lessons.lesson_state` |
+| `documents` | Uploaded files and their metadata |
+| `document_chunks` | Page-aware searchable text with a generated `tsvector` and GIN index |
+| `whiteboard_elements` | Reserved for a later split; whiteboard content stays in `lessons.lesson_state` |
 | `quizzes` | Generated practice questions *(Phase 9)* |
 | `quiz_attempts` | Student answers and scores *(Phase 9)* |
 | `learning_progress` | Mastery level for each topic *(Phase 9)* |
 
-Phase 3 ships the first three tables. Whiteboard content arrived in Phase 6 as
-part of `lessons.lesson_state`; the remaining tables arrive with their phases.
-Row Level Security is enabled on every table, so each student can only see
-their own data. Lesson steps live in `lessons.lesson_state` (validated with Zod)
-and are stored separately from chat messages, so a lesson can resume at an
-exact step.
+Phase 3 ships the first three tables. Phase 7 adds `documents` and
+`document_chunks`, plus a private `documents` Storage bucket. Whiteboard content
+stays in `lessons.lesson_state`. Row Level Security is enabled on every table,
+so each student can only see their own data; Storage policies check that the
+first folder in the object path is the student's user id. Lesson steps live in
+`lessons.lesson_state` (validated with Zod) and are stored separately from chat
+messages, so a lesson can resume at an exact step.
+
+Document search uses the `match_document_chunks` SQL function with
+`websearch_to_tsquery`. It is a `security invoker` function, so the caller's RLS
+policies still decide which chunks are visible. No vector database is needed.
 
 ---
 
@@ -413,22 +450,27 @@ exact step.
 | Function | Purpose |
 | --- | --- |
 | `generate-lesson` | Creates a lesson plan |
-| `send-message` | Handles student questions |
+| `send-message` | Handles student questions; with `documentId`, retrieves matching pages and returns citations |
 | `evaluate-answer` | Checks student answers |
 | `generate-hint` | Gives a clue without the answer |
-| `generate-whiteboard` | Planned; `generate-lesson` already returns whiteboard elements |
-| `process-document` | Processes uploaded documents |
-| `generate-quiz` | Creates practice questions |
-| `save-progress` | Saves learning progress |
+| `generate-whiteboard` | Not needed; `generate-lesson` already returns whiteboard elements |
+| `process-document` | Not needed in v1; extraction and OCR run in the browser |
+| `generate-quiz` | Creates practice questions *(Phase 9)* |
+| `save-progress` | Saves learning progress *(Phase 9)* |
 
 Phase 4 ships `generate-lesson` and `send-message`; Phase 5 adds
 `generate-hint` and `evaluate-answer`. Phase 6 needed no new function: the planner
 already returns the whiteboard element contract. The frontend and the shared
 stored-state schema now turn unknown or malformed element types into safe
 placeholders, so a lesson made by a newer version can still load and use hints.
-Every function checks the student's token first, so only signed-in users can call
-the AI. Checkpoint feedback is saved as ordinary chat messages, which gives the
-next tutor reply useful context.
+
+Phase 7 also needs no new Edge Function. PDF.js and Tesseract run in the browser,
+and `send-message` calls `match_document_chunks` with the student's token before
+prompting Gemini. The model is told to cite pages like `(p. 3)`; the function
+returns a validated `sources` list that the UI turns into page chips. Every
+function checks the student's token first, so only signed-in users can call the
+AI or search their own documents. Checkpoint feedback is saved as ordinary chat
+messages, which gives the next tutor reply useful context.
 
 **Example request to `generate-lesson`**
 
@@ -488,6 +530,35 @@ next tutor reply useful context.
   "can_advance": true
 }
 ```
+
+**Example request to `send-message` with a document**
+
+```json
+{
+  "lessonId": "3f1b5c2a-6d4e-4f7a-9b8c-1d2e3f4a5b6c",
+  "message": "What does the chapter say about the inner integral?",
+  "documentId": "9c8b7a65-4d3e-4f21-8a90-123456789abc"
+}
+```
+
+**Example response with page citations**
+
+```json
+{
+  "reply": "Your notes define the inner integral on p. 4: integrate with respect to one variable while holding the other constant. Which variable does the inner differential use?",
+  "sources": [
+    {
+      "pageNumber": 4,
+      "snippet": "Work from the inside out: the inner integral treats the other variable as a constant."
+    }
+  ]
+}
+```
+
+`documentId` is optional. Without it, the tutor behaves exactly as before. The
+`sources` array is built by the server from the retrieved passages, not written
+by the model, so a citation can only point at text that actually exists in the
+student's document.
 
 The app uses `can_advance` to show a **Continue** button. `verdict` is one of
 `correct`, `partial` or `incorrect`; a partial answer can still advance when the

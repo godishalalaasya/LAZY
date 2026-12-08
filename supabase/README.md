@@ -1,4 +1,4 @@
-# Supabase setup — Phases 3–5
+# Supabase setup — Phases 3–7
 
 This folder holds the database migrations and the Gemini-backed Edge Functions.
 
@@ -8,14 +8,24 @@ Phase 3 adds three tables, all protected by Row Level Security:
 | --- | --- | --- |
 | `profiles` | Display name and preferences for each account | The owner only |
 | `lessons` | Lesson metadata, current step and `lesson_state` | The owner only |
-| `messages` | Chat history for a lesson | The owner of the lesson |
+| `messages` | Chat history for a lesson, including page citations | The owner of the lesson |
 
-The migration also creates a trigger on `auth.users` that inserts a matching
-`profiles` row whenever someone signs up.
+Phase 7 adds study material:
+
+| Table / object | What it stores | Who can access it |
+| --- | --- | --- |
+| `documents` | Filename, storage path, type, size and page count | The owner only |
+| `document_chunks` | Searchable text split by page, with a generated `tsvector` | The owner of the document |
+| `documents` Storage bucket | The original PDF or photo, under `<user-id>/<document-id>` | The owner only |
+
+The Phase 3 migration also creates a trigger on `auth.users` that inserts a
+matching `profiles` row whenever someone signs up.
 
 ---
 
 ## 1. Create the tables
+
+Run both migrations **in order**.
 
 ### Option A — SQL Editor (no CLI needed)
 
@@ -24,6 +34,8 @@ The migration also creates a trigger on `auth.users` that inserts a matching
 3. Paste the contents of
    [`migrations/20261207000000_phase3_auth_and_lessons.sql`](./migrations/20261207000000_phase3_auth_and_lessons.sql).
 4. Run it. You should see “Success. No rows returned”.
+5. Repeat with
+   [`migrations/20261208000000_phase7_documents.sql`](./migrations/20261208000000_phase7_documents.sql).
 
 ### Option B — Supabase CLI
 
@@ -32,6 +44,11 @@ npx supabase init          # once, creates supabase/config.toml
 npx supabase link --project-ref <your-project-ref>
 npx supabase db push
 ```
+
+The Phase 7 migration creates the private `documents` bucket automatically. If
+you prefer to create it by hand, use **Storage → New bucket**, name it
+`documents`, and keep **Public bucket** switched off. The migration’s policies
+expect files to live under `<user-id>/...`.
 
 ---
 
@@ -86,6 +103,13 @@ from the server. The key is never sent to the browser. The hint and evaluator
 functions share `_shared/lessonContext.ts`, which loads the lesson, its saved
 step, the checkpoint and the last 12 messages under the student's RLS token.
 
+Phase 7 adds no fifth function. PDF.js and Tesseract run in the browser, and
+`send-message` uses the shared `_shared/documents.ts` helper to retrieve page
+chunks when the request includes a `documentId`. That helper calls the
+`match_document_chunks` SQL function with the student's token, so RLS decides
+which chunks are visible. The response gains a `sources` array with page numbers
+and snippets; the model is instructed to cite pages as `(p. 3)` inside the reply.
+
 ### Add the Gemini secret
 
 Get a free key from [Google AI Studio](https://aistudio.google.com) → **API
@@ -110,6 +134,9 @@ npx supabase functions deploy send-message
 npx supabase functions deploy generate-hint
 npx supabase functions deploy evaluate-answer
 ```
+
+If you already deployed in Phase 6, only `send-message` has changed. There is no
+new function to deploy in Phase 7.
 
 Keep JWT verification on (the default). The frontend sends the student's access
 token with `supabase.functions.invoke`, and `_shared/auth.ts` checks it before
@@ -157,6 +184,30 @@ signal to show **Continue**; homework mode only advances when the method is
 sound, and no mode reveals the final answer. Hints and feedback are written to
 the `messages` table by the frontend, so the next tutor call sees them.
 
+Phase 7 extends `send-message` with an optional `documentId`:
+
+```http
+POST /functions/v1/send-message
+{
+  "lessonId": "uuid",
+  "message": "What does chapter 2 say about the inner integral?",
+  "documentId": "uuid"
+}
+
+→ {
+  "reply": "Your notes introduce the inner integral on p. 4...",
+  "sources": [
+    { "pageNumber": 4, "snippet": "Work from the inside out..." }
+  ]
+}
+```
+
+The page numbers come from `document_chunks.page_number`; `sources` is built on
+the server from the retrieved rows. The frontend saves that array in
+`messages.sources` and renders one chip per page. If the question has no
+full-text match, the function falls back to the document's opening chunks so the
+tutor still has context.
+
 All helpers in `_shared/llm.ts` strip markdown fences, validate the JSON with
 Zod, and retry once before showing a friendly error. The frontend validates the
 response again in `frontend/src/lib/aiSchemas.ts`, so a malformed reply can
@@ -171,6 +222,12 @@ This folder only gained a more tolerant stored-state parser in
 `_shared/schemas.ts`: an unknown whiteboard element type is replaced with a safe
 placeholder, so hints and answer checks keep working for older or newer lessons.
 
+That is still true in Phase 7. What changed on the server is `send-message`
+(optional document retrieval) and `_shared/documents.ts` (the retrieval helper
+plus citation snippets). The PDF and photo files never go to Gemini; only the
+few matching text chunks are added to the prompt. The Edge Functions also validate
+their output with Zod, so a malformed reply can never reach the database.
+
 If Gemini returns 429 (free-tier rate limit), the app shows “The AI is busy
 right now” and the student can try again. That is expected on a busy free tier.
 
@@ -184,6 +241,9 @@ right now” and the student can try again. That is expected on a busy free tier
 | “The AI took too long” | Retry; the function gives up after 45 seconds |
 | “Please sign in to use the AI tutor” | The session expired — sign in again |
 | “This step has no checkpoint question” | Final steps have no checkpoint; check an earlier step |
+| “Could not upload the file” | Check that the Phase 7 migration ran and the private `documents` bucket exists |
+| “That document was not found in your account” | It was deleted, or it belongs to another student (RLS hides it) |
+| “Could not search that document” | Run the Phase 7 migration; `match_document_chunks` is missing |
 
 ---
 
@@ -196,10 +256,16 @@ right now” and the student can try again. That is expected on a busy free tier
   `exists (select 1 from lessons where ... user_id = auth.uid())`.
 - Messages are append-only from the app (select + insert). Deleting a lesson
   cascades to its messages.
+- `documents`: select / insert / delete only where `auth.uid() = user_id`.
+- `document_chunks`: access is granted through the parent document.
+- The `documents` Storage bucket is private. Its policies use
+  `storage.foldername(name)[1] = auth.uid()::text`, so an object can only be
+  uploaded, read or deleted by the student whose id is the first folder.
 
-If a request targets another student's row, RLS makes it look like the row
-does not exist. That is why the app shows a friendly “lesson not found” page
-instead of an error.
+Deleting a document cascades to its chunks; the frontend also removes the
+Storage object. If a request targets another student's row, RLS makes it look
+like the row does not exist. That is why the app shows a friendly “lesson not
+found” page instead of an error.
 
 ---
 
@@ -219,3 +285,9 @@ Phase 6 whiteboard rendering works in both modes. The hand-written
 `double-integration` lesson includes LaTeX equations, a Recharts graph and two
 SVG diagrams, so you can test the board without any backend setup. Open it from
 the dashboard and try the **History** button in the whiteboard header.
+
+Phase 7 documents also work in demo mode. PDF.js and Tesseract run in the
+browser, and the extracted chunks are kept in `sessionStorage`. Demo mode does
+not store the original file and caps the text at about 250,000 characters.
+When Supabase is configured, the same code uploads the file to the private
+bucket and writes rows to `documents` and `document_chunks`.

@@ -17,7 +17,8 @@
 - **Phase 4 complete:** shared Deno helpers (`http`, `auth`, `schemas`, `prompts`, `llm`), `generate-lesson` + `send-message` Edge Functions with Zod-validated Gemini output and one retry, frontend `aiService`, lesson planning and tutor replies wired into the workspace, loading/error states, conversation history sent as context.
 - **Phase 5 complete:** `generate-hint` + `evaluate-answer` Edge Functions, shared `_shared/lessonContext.ts` loader, mode-specific planner/teacher/hint/evaluator prompts, checkpoint UI with hints, verdict feedback, follow-up questions and a continue button, demo-mode hint/evaluation fallbacks, and checkpoint exchanges saved as normal chat messages.
 - **Phase 6 complete:** real whiteboard renderers in `components/whiteboard/` (text, KaTeX equations, Recharts graphs and built-in SVG diagrams), a visited-step history drawer, graceful placeholders for unknown element types, Zod normalization for stored/demo lessons, and a lazy-loaded lesson workspace so the heavy whiteboard libraries stay out of the landing-page bundle. Whiteboard elements remain inside `lessons.lesson_state`; a separate `whiteboard_elements` table was not needed yet.
-- **Next:** Phase 7 — Documents (upload PDFs/photos, extract text and OCR, chunk by page, retrieve relevant passages and answer with page references).
+- **Phase 7 complete:** document library with PDF.js text extraction, Tesseract OCR for photos/scanned pages, editable OCR review, chunking by page with overlap, Supabase Storage + `documents`/`document_chunks` tables with RLS, PostgreSQL full-text retrieval via `match_document_chunks`, a document picker in tutor chat, and page citations stored on messages. Extraction and OCR run in the browser; `send-message` does retrieval server-side, so no `process-document` function was needed.
+- **Next:** Phase 8 — Voice (push-to-talk speech recognition, spoken replies, interrupt/stop controls, typing fallback).
 
 ---
 
@@ -73,8 +74,8 @@ ai-tutor/
 ├── frontend/src/
 │   ├── components/  Sidebar, Navbar, ChatWindow, ChatMessage, Whiteboard,
 │   │                whiteboard/ (equation, graph, diagram, unsupported),
-│   │                VoiceControls, FileUploader, DocumentViewer
-│   ├── pages/       Home, Dashboard, Lesson, Settings
+│   │                FileUploader, DocumentViewer, VoiceControls
+│   ├── pages/       Home, Dashboard, Lesson, Settings, Documents
 │   ├── services/    supabase.ts, lessonService.ts, documentService.ts,
 │   │                speechRecognition.ts, speechSynthesis.ts
 │   ├── utils/       pdfExtractor.ts, imageOCR.ts, textChunker.ts
