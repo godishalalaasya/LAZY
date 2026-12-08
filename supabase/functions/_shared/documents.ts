@@ -116,6 +116,120 @@ export async function retrieveDocumentContext(
   }
 }
 
+/** Pick page numbers spread across the document, including the first and last. */
+function samplePageNumbers(pageCount: number, maxPages: number): number[] {
+  if (pageCount <= maxPages) {
+    return Array.from({ length: pageCount }, (_, index) => index + 1)
+  }
+
+  // Avoid dividing by zero when a caller asks for a single page.
+  if (maxPages <= 1) return [1]
+
+  const pages = new Set<number>()
+  for (let index = 0; index < maxPages; index += 1) {
+    pages.add(1 + Math.round((index * (pageCount - 1)) / (maxPages - 1)))
+  }
+
+  return [...pages].sort((left, right) => left - right)
+}
+
+/**
+ * Read a sample of the whole document.
+ *
+ * Quiz generation needs the big picture (chapters, headings, definitions), not
+ * only the pages that match one search query. This picks a few pages spread
+ * across the document and keeps up to two chunks from each, which is enough
+ * context for topic extraction without sending a whole textbook to Gemini.
+ *
+ * The query runs with the student's token, so RLS still decides whether the
+ * document exists.
+ */
+export async function retrieveDocumentOverview(
+  client: SupabaseClient,
+  documentId: string,
+  maxPages = 8,
+  chunksPerPage = 2,
+): Promise<DocumentPromptContext> {
+  const { data: document, error: documentError } = await client
+    .from('documents')
+    .select('id, filename, page_count')
+    .eq('id', documentId)
+    .maybeSingle()
+
+  if (documentError) {
+    console.error('Could not load document:', documentError.message)
+    throw new HttpError(500, 'Could not open that document. Please try again.')
+  }
+
+  if (!document) {
+    throw new HttpError(404, 'That document was not found in your account.')
+  }
+
+  const row = document as { filename: string; page_count: number | null }
+  const pageCount = Math.max(Math.trunc(Number(row.page_count) || 0), 0)
+  const rows: ChunkRow[] = []
+
+  if (pageCount > 0) {
+    const pages = samplePageNumbers(pageCount, Math.max(maxPages, 1))
+    const { data, error } = await client
+      .from('document_chunks')
+      .select('page_number, content')
+      .eq('document_id', documentId)
+      .in('page_number', pages)
+      .order('page_number', { ascending: true })
+      .order('chunk_index', { ascending: true })
+
+    if (error) {
+      console.error('Could not read document overview:', error.message)
+      throw new HttpError(500, 'Could not read that document. Please try again.')
+    }
+
+    // Keep only a couple of chunks per page so the prompt stays small.
+    const perPage = new Map<number, number>()
+    for (const chunk of (data ?? []) as ChunkRow[]) {
+      const count = perPage.get(chunk.page_number) ?? 0
+      if (count >= chunksPerPage) continue
+      perPage.set(chunk.page_number, count + 1)
+      rows.push(chunk)
+    }
+  }
+
+  // A document row may have no page count (for example an older upload). Fall
+  // back to the opening chunks so quiz generation still has something to read.
+  if (rows.length === 0) {
+    const { data, error } = await client
+      .from('document_chunks')
+      .select('page_number, content')
+      .eq('document_id', documentId)
+      .order('page_number', { ascending: true })
+      .order('chunk_index', { ascending: true })
+      .limit(Math.max(maxPages * chunksPerPage, 1))
+
+    if (error) {
+      console.error('Could not read opening chunks:', error.message)
+      throw new HttpError(500, 'Could not read that document. Please try again.')
+    }
+
+    rows.push(...((data ?? []) as ChunkRow[]))
+  }
+
+  if (rows.length === 0) {
+    throw new HttpError(
+      422,
+      'That document has no readable text yet. Add or re-upload the file first.',
+    )
+  }
+
+  return {
+    documentId,
+    filename: row.filename,
+    passages: rows.map((chunk) => ({
+      pageNumber: chunk.page_number,
+      content: chunk.content,
+    })),
+  }
+}
+
 function snippet(content: string, maxLength = SNIPPET_LENGTH): string {
   const clean = content.replace(/\s+/g, ' ').trim()
   return clean.length <= maxLength ? clean : `${clean.slice(0, maxLength).trimEnd()}…`

@@ -4,9 +4,11 @@ import {
   GraduationCap,
   Home,
   LayoutDashboard,
+  ListChecks,
   LogOut,
   Plus,
   Settings,
+  Trophy,
   X,
 } from 'lucide-react'
 import { useState } from 'react'
@@ -21,7 +23,9 @@ interface SidebarProps {
 const navigation = [
   { name: 'Home', to: '/', icon: Home, end: true },
   { name: 'Dashboard', to: '/dashboard', icon: LayoutDashboard, end: false },
+  { name: 'Exam Prep', to: '/exam', icon: ListChecks, end: false },
   { name: 'Documents', to: '/documents', icon: FileText, end: false },
+  { name: 'Progress', to: '/progress', icon: Trophy, end: false },
   { name: 'Settings', to: '/settings', icon: Settings, end: false },
 ]
 

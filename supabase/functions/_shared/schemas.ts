@@ -116,6 +116,107 @@ export const answerEvaluationSchema = z.object({
   can_advance: z.boolean(),
 })
 
+// ----------------------------------------------------------------------------
+// Phase 9 — Exam Prep
+// ----------------------------------------------------------------------------
+
+/**
+ * Request for `generate-quiz`.
+ *
+ * A student can point at a document, type a focus topic, or both. At least one
+ * source is required so the AI never has to invent a whole subject from nothing.
+ */
+export const quizGenerationRequestSchema = z
+  .object({
+    documentId: z.string().uuid().optional(),
+    topic: z.string().trim().max(200).optional(),
+    subject: z.string().trim().min(1).max(100),
+    difficulty: z.enum(['beginner', 'intermediate', 'advanced']),
+    questionCount: z.number().int().min(3).max(10),
+  })
+  .refine((input) => Boolean(input.documentId || input.topic?.trim()), {
+    message: 'Choose a document or enter a topic.',
+    path: ['topic'],
+  })
+
+/** The AI's exam-prep plan. Snake_case matches the other AI contracts. */
+const aiQuizTopicSchema = z.object({
+  name: z.string().min(1).max(120),
+  summary: z.string().min(1).max(500),
+  priority: z.enum(['high', 'medium', 'low']),
+  source_pages: z.array(z.number().int().min(1)).max(8).optional(),
+})
+
+const aiRevisionSessionSchema = z.object({
+  day: z.number().int().min(1).max(14),
+  title: z.string().min(1).max(120),
+  focus: z.string().min(1).max(300),
+  tasks: z.array(z.string().min(1).max(200)).min(1).max(5),
+  minutes: z.number().int().min(10).max(120),
+})
+
+const aiQuizQuestionSchema = z.object({
+  // The server renumbers questions (`q1`, `q2`, …) so a missing id is fine.
+  id: z.string().min(1).max(20).optional(),
+  prompt: z.string().min(1).max(500),
+  options: z.array(z.string().min(1).max(300)).length(4),
+  correct_index: z.number().int().min(0).max(3),
+  explanation: z.string().min(1).max(1000),
+  topic: z.string().min(1).max(120),
+})
+
+export const quizPlanSchema = z.object({
+  title: z.string().min(1).max(200),
+  topics: z.array(aiQuizTopicSchema).min(2).max(6),
+  revision_plan: z.array(aiRevisionSessionSchema).min(2).max(6),
+  questions: z.array(aiQuizQuestionSchema).min(3).max(10),
+})
+
+/** The validated camelCase content stored in `quizzes.questions` and friends. */
+export const storedQuizTopicSchema = z.object({
+  name: z.string().min(1).max(120),
+  summary: z.string().min(1).max(500),
+  priority: z.enum(['high', 'medium', 'low']),
+  sourcePages: z.array(z.number().int().min(1)).max(8).default([]),
+})
+
+export const storedRevisionSessionSchema = z.object({
+  day: z.number().int().min(1).max(14),
+  title: z.string().min(1).max(120),
+  focus: z.string().min(1).max(300),
+  tasks: z.array(z.string().min(1).max(200)).min(1).max(5),
+  minutes: z.number().int().min(10).max(120),
+})
+
+export const storedQuizQuestionSchema = z.object({
+  id: z.string().min(1).max(20),
+  prompt: z.string().min(1).max(500),
+  options: z.array(z.string().min(1).max(300)).length(4),
+  correctIndex: z.number().int().min(0).max(3),
+  explanation: z.string().min(1).max(1000),
+  topic: z.string().min(1).max(120),
+})
+
+export const storedQuizContentSchema = z.object({
+  topics: z.array(storedQuizTopicSchema).min(1).max(8),
+  revisionPlan: z.array(storedRevisionSessionSchema).min(1).max(8),
+  questions: z.array(storedQuizQuestionSchema).min(1).max(12),
+})
+
+/** Request for `save-progress`. The server grades the answers again. */
+export const saveProgressRequestSchema = z.object({
+  quizId: z.string().uuid(),
+  answers: z
+    .array(
+      z.object({
+        questionId: z.string().min(1).max(20),
+        selectedIndex: z.number().int().min(0).max(3),
+      }),
+    )
+    .min(1)
+    .max(12),
+})
+
 export type GenerateLessonInput = z.infer<typeof generateLessonRequestSchema>
 export type LessonPlan = z.infer<typeof lessonPlanSchema>
 export type StoredLessonStep = z.infer<typeof storedLessonStepSchema>
@@ -123,3 +224,9 @@ export type StoredLessonState = z.infer<typeof storedLessonStateSchema>
 export type TutorReply = z.infer<typeof tutorReplySchema>
 export type HintResponse = z.infer<typeof hintResponseSchema>
 export type AnswerEvaluation = z.infer<typeof answerEvaluationSchema>
+export type QuizGenerationInput = z.infer<typeof quizGenerationRequestSchema>
+export type QuizPlan = z.infer<typeof quizPlanSchema>
+export type StoredQuizTopic = z.infer<typeof storedQuizTopicSchema>
+export type StoredRevisionSession = z.infer<typeof storedRevisionSessionSchema>
+export type StoredQuizQuestion = z.infer<typeof storedQuizQuestionSchema>
+export type StoredQuizContent = z.infer<typeof storedQuizContentSchema>

@@ -6,8 +6,10 @@ import ProtectedRoute from './components/ProtectedRoute'
 import AuthPage from './pages/Auth'
 import Dashboard from './pages/Dashboard'
 import Documents from './pages/Documents'
+import ExamPrep from './pages/ExamPrep'
 import Home from './pages/Home'
 import NewLesson from './pages/NewLesson'
+import Progress from './pages/Progress'
 import Settings from './pages/Settings'
 
 /**
@@ -54,6 +56,8 @@ export default function App() {
           <Route element={<ProtectedRoute />}>
             <Route path="dashboard" element={<Dashboard />} />
             <Route path="documents" element={<Documents />} />
+            <Route path="exam" element={<ExamPrep />} />
+            <Route path="progress" element={<Progress />} />
             <Route path="lessons/new" element={<NewLesson />} />
             <Route path="settings" element={<Settings />} />
             <Route path="*" element={<Navigate to="/" replace />} />

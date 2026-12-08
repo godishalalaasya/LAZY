@@ -22,7 +22,7 @@ import { supabase } from './supabase'
  */
 
 /** Read a friendly `{ error }` body from a failed function response. */
-async function describeFunctionError(
+export async function describeFunctionError(
   error: unknown,
   fallback: string,
 ): Promise<string> {

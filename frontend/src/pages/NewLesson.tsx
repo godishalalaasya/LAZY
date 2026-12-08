@@ -13,6 +13,11 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { z } from 'zod'
 import { useAuth } from '../context/useAuth'
 import { learningModes } from '../data/mock'
+import {
+  difficultyOptions,
+  subjectTopics,
+  subjects,
+} from '../data/subjects'
 import { createLesson } from '../services/lessonService'
 import type { Difficulty, LearningMode } from '../types/lesson'
 
@@ -26,39 +31,6 @@ const lessonSchema = z.object({
   mode: z.enum(['topic', 'homework', 'exam']),
   difficulty: z.enum(['beginner', 'intermediate', 'advanced']),
 })
-
-const subjectTopics: Record<string, string[]> = {
-  Mathematics: ['Double Integration', 'Quadratic Equations', 'Trigonometry'],
-  Physics: ["Newton's Laws", 'Projectile Motion', 'Electric Circuits'],
-  Biology: ['Photosynthesis', 'Cell Division', 'The Immune System'],
-  Chemistry: ['Chemical Bonding', 'Acids and Bases', 'Organic Reactions'],
-  English: ['Essay Structure', 'Poetry Analysis', 'Macbeth'],
-  'Computer Science': ['Recursion', 'Big-O Notation', 'React State'],
-}
-
-const subjects = Object.keys(subjectTopics)
-
-const difficultyOptions: {
-  value: Difficulty
-  label: string
-  description: string
-}[] = [
-  {
-    value: 'beginner',
-    label: 'Beginner',
-    description: 'Start from the basics',
-  },
-  {
-    value: 'intermediate',
-    label: 'Intermediate',
-    description: 'Some prior knowledge',
-  },
-  {
-    value: 'advanced',
-    label: 'Advanced',
-    description: 'Exam-level depth',
-  },
-]
 
 const modeStyles: Record<
   LearningMode,
@@ -116,12 +88,18 @@ export default function NewLesson() {
   const { isDemo } = useAuth()
   const [searchParams] = useSearchParams()
   const requestedMode = searchParams.get('mode')
+  const requestedSubject = searchParams.get('subject')
+  const requestedTopic = searchParams.get('topic')?.trim().slice(0, 80) ?? ''
 
   const [mode, setMode] = useState<LearningMode>(
     isLearningMode(requestedMode) ? requestedMode : 'topic',
   )
-  const [subject, setSubject] = useState('Mathematics')
-  const [topic, setTopic] = useState('')
+  const [subject, setSubject] = useState(
+    requestedSubject && subjects.includes(requestedSubject)
+      ? requestedSubject
+      : 'Mathematics',
+  )
+  const [topic, setTopic] = useState(requestedTopic)
   const [difficulty, setDifficulty] = useState<Difficulty>('beginner')
   const [errors, setErrors] = useState<{ subject?: string; topic?: string }>({})
   const [formError, setFormError] = useState<string | null>(null)

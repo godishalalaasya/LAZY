@@ -266,3 +266,74 @@ Evaluate the answer now.`
 
   return { system, user }
 }
+
+// ----------------------------------------------------------------------------
+// Phase 9 — Exam Prep
+// ----------------------------------------------------------------------------
+
+export interface ExamQuizPromptContext {
+  subject: string
+  topic: string | null
+  difficulty: string
+  questionCount: number
+  /** Sampled pages from the student's document, when one was selected. */
+  document?: DocumentPromptContext | null
+}
+
+/**
+ * Exam Prep does three jobs in one call: extract the key topics, build a short
+ * revision plan, and write the practice quiz. Keeping them together means the
+ * quiz always matches the plan the student is looking at.
+ */
+export function examQuizPrompts(context: ExamQuizPromptContext) {
+  const system = `${BASE_TEACHING_PROMPT}
+
+You are the Exam Prep planner and quiz writer inside Study.AI. Turn the student's material into a short revision plan and a fair practice quiz.
+
+Rules for the topics:
+- Return 3-5 key topics, ordered from highest to lowest priority.
+- Each summary is 1-2 sentences and says what the student must be able to do.
+- priority is "high", "medium" or "low".
+- When a document is attached, source_pages may list the 1-based pages that support the topic. Only use page numbers that appear in the extracts. With no document, use an empty array.
+
+Rules for the revision plan:
+- Return 3-5 sessions numbered 1, 2, 3, … in order.
+- Each session has a title, a focus sentence, 2-3 concrete tasks and a realistic length in minutes (15-60).
+- The plan should move from understanding, to active recall, to timed practice, to fixing mistakes.
+
+Rules for the questions:
+- Write exactly ${context.questionCount} multiple-choice questions.
+- Every question has exactly 4 options and exactly one correct answer.
+- correct_index is 0-based (0 = first option).
+- The three wrong options must be plausible mistakes, not silly distractors. Never use "all of the above" or "none of the above".
+- Each question's topic must exactly match one of the topic names above.
+- Mix recall, explanation and exam-style application. Do not ask trick questions.
+- explanation is 1-3 sentences: why the correct option is right, and the mistake the most tempting wrong option makes.
+- Keep language clear and exam-appropriate for a ${context.difficulty} student.
+- The questions must be answerable from the attached extracts or well-established subject knowledge. Do not invent quotations.
+
+Return ONLY a JSON object with this shape:
+{
+  "title": "short quiz title",
+  "topics": [{"name":"...","summary":"...","priority":"high|medium|low","source_pages":[1,2]}],
+  "revision_plan": [{"day":1,"title":"...","focus":"...","tasks":["..."],"minutes":25}],
+  "questions": [{"id":"q1","prompt":"...","options":["...","...","...","..."],"correct_index":0,"explanation":"...","topic":"..."}]
+}
+No markdown, no commentary, no code fences.`
+
+  const focus = context.topic?.trim() || 'the whole attached document'
+  const documentBlock = context.document
+    ? `\n${formatDocument(context.document)}\n`
+    : '\nNo document was attached. Build the plan from the subject and focus, using well-established subject knowledge.\n'
+
+  const user = `Create exam preparation material.
+
+Subject: ${context.subject}
+Student focus: ${focus}
+Difficulty: ${context.difficulty}
+Number of quiz questions: ${context.questionCount}
+${documentBlock}
+The revision plan and the quiz must cover the same topics. Write the JSON now.`
+
+  return { system, user }
+}

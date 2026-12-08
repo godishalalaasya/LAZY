@@ -1,15 +1,22 @@
-import { LoaderCircle, Play, Sparkles, TrendingUp } from 'lucide-react'
+import {
+  GraduationCap,
+  LoaderCircle,
+  Play,
+  Sparkles,
+  TrendingUp,
+} from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/useAuth'
 import {
   dashboardStats,
   modeNames,
-  topicMastery,
   weeklyActivity,
   type DashboardStat,
 } from '../data/mock'
+import { getProgressOverview } from '../services/examService'
 import { listLessons } from '../services/lessonService'
+import type { ProgressOverview } from '../types/exam'
 import type { LearningMode, LessonSummary } from '../types/lesson'
 
 const toneStyles: Record<DashboardStat['tone'], string> = {
@@ -43,6 +50,9 @@ export default function Dashboard() {
   // `null` means "still loading", so an empty account is distinguishable.
   const [lessons, setLessons] = useState<LessonSummary[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
+  // Exam Prep data is optional: if it fails, the dashboard keeps its sample
+  // mastery card instead of breaking.
+  const [progressOverview, setProgressOverview] = useState<ProgressOverview | null>(null)
 
   useEffect(() => {
     let active = true
@@ -59,6 +69,17 @@ export default function Dashboard() {
         }
       })
 
+    getProgressOverview()
+      .then((overview) => {
+        if (active) setProgressOverview(overview)
+      })
+      .catch((error) => {
+        console.warn('Could not load exam progress for the dashboard:', error)
+        // Keep the dashboard usable if the Phase 9 migration has not been
+        // applied yet. The Progress page shows the full error and a retry.
+        if (active) setProgressOverview({ progress: [], attempts: [] })
+      })
+
     return () => {
       active = false
     }
@@ -69,16 +90,65 @@ export default function Dashboard() {
   const lessonCount = lessonList.length
   const featured = lessonList[0]
 
-  // Only the first stat is real for now; the rest arrive in later phases.
-  const stats = dashboardStats.map((stat) =>
-    stat.label === 'Lessons in progress'
-      ? {
-          ...stat,
-          value: String(lessonCount),
-          hint: lessonCount === 1 ? 'One lesson saved' : `${lessonCount} lessons saved`,
-        }
-      : stat,
-  )
+  const trackedTopics = progressOverview?.progress ?? []
+  const quizAttempts = progressOverview?.attempts ?? []
+  const masteredTopics = trackedTopics.filter((topic) => topic.masteryLevel >= 75).length
+  const quizAverage =
+    quizAttempts.length > 0
+      ? Math.round(
+          quizAttempts.reduce((total, attempt) => total + attempt.percentage, 0) /
+            quizAttempts.length,
+        )
+      : null
+
+  // The first three stats are real now. The study streak still uses mock data
+  // until activity tracking arrives in a later phase.
+  const stats = dashboardStats.map((stat) => {
+    if (stat.label === 'Lessons in progress') {
+      return {
+        ...stat,
+        value: String(lessonCount),
+        hint: lessonCount === 1 ? 'One lesson saved' : `${lessonCount} lessons saved`,
+      }
+    }
+
+    if (stat.label === 'Topics mastered') {
+      return {
+        ...stat,
+        value: progressOverview === null ? '…' : String(masteredTopics),
+        hint:
+          progressOverview === null
+            ? 'Loading quiz data'
+            : trackedTopics.length === 0
+              ? 'Take a quiz to start'
+              : `${trackedTopics.length} topics tracked`,
+      }
+    }
+
+    if (stat.label === 'Quiz average') {
+      return {
+        ...stat,
+        value: progressOverview === null ? '…' : quizAverage === null ? '—' : `${quizAverage}%`,
+        hint:
+          progressOverview === null
+            ? 'Loading quiz data'
+            : quizAttempts.length === 0
+              ? 'No quizzes yet'
+              : `Across ${quizAttempts.length} ${quizAttempts.length === 1 ? 'quiz' : 'quizzes'}`,
+      }
+    }
+
+    return stat
+  })
+
+  const masteryRows = trackedTopics.slice(0, 4).map((topic) => ({
+    topic: topic.topic,
+    subject: topic.subject,
+    level: topic.masteryLevel,
+  }))
+
+  const weakestTopic = trackedTopics.length > 0 ? trackedTopics[0] : null
+  const usingRealProgress = trackedTopics.length > 0
 
   const bestDay = weeklyActivity.reduce((best, day) =>
     day.minutes > best.minutes ? day : best,
@@ -99,7 +169,7 @@ export default function Dashboard() {
         </p>
       </div>
 
-      {/* Mock statistics */}
+      {/* Lesson counts and quiz stats are real; the streak is still sample data. */}
       <div className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {stats.map((stat) => (
           <div
@@ -338,35 +408,74 @@ export default function Dashboard() {
 
           {/* Topic mastery */}
           <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h3 className="font-display text-lg font-bold text-slate-900">Topic mastery</h3>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Where you are strong and what to revisit.
-            </p>
-
-            <div className="mt-5 space-y-4">
-              {topicMastery.map((topic) => (
-                <div key={topic.topic}>
-                  <div className="flex items-center justify-between gap-2 text-sm">
-                    <span className="font-medium text-slate-700">{topic.topic}</span>
-                    <span className="text-xs text-slate-500">{topic.level}%</span>
-                  </div>
-                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400"
-                      style={{ width: `${topic.level}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="font-display text-lg font-bold text-slate-900">
+                  Topic mastery
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {usingRealProgress
+                    ? 'From your saved quiz attempts.'
+                    : 'Take a quiz to start tracking mastery.'}
+                </p>
+              </div>
+              <Link
+                to="/progress"
+                className="shrink-0 text-[11px] font-semibold text-violet-700 transition hover:text-violet-600"
+              >
+                View all
+              </Link>
             </div>
+
+            {masteryRows.length > 0 ? (
+              <div className="mt-5 space-y-4">
+                {masteryRows.map((topic) => (
+                  <div key={topic.topic}>
+                    <div className="flex items-center justify-between gap-2 text-sm">
+                      <span className="truncate font-medium text-slate-700">
+                        {topic.topic}
+                      </span>
+                      <span className="shrink-0 text-xs text-slate-500">{topic.level}%</span>
+                    </div>
+                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        className={`h-full rounded-full bg-gradient-to-r ${
+                          topic.level >= 75
+                            ? 'from-emerald-500 to-teal-400'
+                            : topic.level >= 50
+                              ? 'from-amber-500 to-orange-400'
+                              : 'from-rose-500 to-pink-400'
+                        }`}
+                        style={{ width: `${topic.level}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-5 rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-5 text-sm leading-relaxed text-slate-500">
+                No mastery data yet. Build a revision plan, take the quiz and your
+                topic bars will appear here.
+              </p>
+            )}
 
             <div className="mt-6 flex gap-2.5 rounded-2xl bg-amber-50 p-3.5 text-xs leading-relaxed text-amber-900">
               <Sparkles size={15} className="mt-0.5 shrink-0" />
               <p>
-                <span className="font-semibold">Suggested next:</span> revisit trigonometry
-                identities before your next quiz.
+                <span className="font-semibold">Suggested next:</span>{' '}
+                {weakestTopic
+                  ? `revise ${weakestTopic.topic}, then try a quiz on it.`
+                  : 'build a revision plan and take a first quiz to start tracking mastery.'}
               </p>
             </div>
+
+            <Link
+              to="/exam"
+              className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-violet-500"
+            >
+              <GraduationCap size={15} />
+              Build a revision plan
+            </Link>
           </section>
         </div>
       </div>

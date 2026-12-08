@@ -42,7 +42,7 @@ export default function Layout() {
             <p>© {currentYear} Study.AI. Built for understanding.</p>
             <p className="flex items-center gap-1.5">
               <Sparkles size={12} className="text-emerald-600" />
-              Step-by-step · Whiteboard · Voice
+              Step-by-step · Whiteboard · Voice · Exam prep
             </p>
           </div>
         </footer>
