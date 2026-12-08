@@ -1,4 +1,4 @@
-# Supabase setup — Phases 3–7
+# Supabase setup — Phases 3–9
 
 This folder holds the database migrations and the Gemini-backed Edge Functions.
 
@@ -18,6 +18,14 @@ Phase 7 adds study material:
 | `document_chunks` | Searchable text split by page, with a generated `tsvector` | The owner of the document |
 | `documents` Storage bucket | The original PDF or photo, under `<user-id>/<document-id>` | The owner only |
 
+Phase 9 adds exam prep:
+
+| Table | What it stores | Who can access it |
+| --- | --- | --- |
+| `quizzes` | Topics, revision plan and validated quiz questions | The owner only |
+| `quiz_attempts` | Graded answers and the final score | The owner of the attempt |
+| `learning_progress` | Running mastery per topic | The owner only |
+
 The Phase 3 migration also creates a trigger on `auth.users` that inserts a
 matching `profiles` row whenever someone signs up.
 
@@ -25,7 +33,7 @@ matching `profiles` row whenever someone signs up.
 
 ## 1. Create the tables
 
-Run both migrations **in order**.
+Run all three migrations **in order**.
 
 ### Option A — SQL Editor (no CLI needed)
 
@@ -36,6 +44,8 @@ Run both migrations **in order**.
 4. Run it. You should see “Success. No rows returned”.
 5. Repeat with
    [`migrations/20261208000000_phase7_documents.sql`](./migrations/20261208000000_phase7_documents.sql).
+6. Repeat with
+   [`migrations/20261208120000_phase9_exam_prep.sql`](./migrations/20261208120000_phase9_exam_prep.sql).
 
 ### Option B — Supabase CLI
 
@@ -89,7 +99,7 @@ Restart `npm run dev` after changing `.env`.
 
 ## 4. Deploy the AI functions
 
-Phases 4 and 5 add four Edge Functions:
+Phases 4, 5 and 9 add six Edge Functions:
 
 | Function | Purpose |
 | --- | --- |
@@ -97,13 +107,24 @@ Phases 4 and 5 add four Edge Functions:
 | `send-message` | Loads the lesson and recent chat, then writes the tutor's next reply |
 | `generate-hint` | Reads the current checkpoint and chat, then returns one progressive hint |
 | `evaluate-answer` | Grades a checkpoint answer and returns feedback, a hint and a follow-up question |
+| `generate-quiz` | Extracts topics, writes a revision plan, writes a quiz and saves it |
+| `save-progress` | Grades a quiz attempt and updates mastery per topic |
 
-All four run on Deno, verify the caller's Supabase token, and call Gemini only
-from the server. The key is never sent to the browser. The hint and evaluator
-functions share `_shared/lessonContext.ts`, which loads the lesson, its saved
-step, the checkpoint and the last 12 messages under the student's RLS token.
+All six run on Deno and verify the caller's Supabase token. The AI-backed
+functions call Gemini only from the server, so the key is never sent to the
+browser. The hint and evaluator functions share `_shared/lessonContext.ts`,
+which loads the lesson, its saved step, the checkpoint and the last 12 messages
+under the student's RLS token.
 
-Phase 7 adds no fifth function. PDF.js and Tesseract run in the browser, and
+`generate-quiz` uses `retrieveDocumentOverview` from `_shared/documents.ts` to
+sample pages spread across the selected document, because topic extraction needs
+the big picture rather than one keyword match. It sends the subject, focus,
+difficulty and those samples to Gemini, validates the response with Zod,
+renumbers the questions and inserts the quiz before returning it. `save-progress`
+then reloads the stored quiz under RLS, grades the answers on the server, writes
+`quiz_attempts` and updates `learning_progress`.
+
+Phase 7 added no Edge Function. PDF.js and Tesseract run in the browser, and
 `send-message` uses the shared `_shared/documents.ts` helper to retrieve page
 chunks when the request includes a `documentId`. That helper calls the
 `match_document_chunks` SQL function with the student's token, so RLS decides
@@ -133,14 +154,18 @@ npx supabase functions deploy generate-lesson
 npx supabase functions deploy send-message
 npx supabase functions deploy generate-hint
 npx supabase functions deploy evaluate-answer
+npx supabase functions deploy generate-quiz
+npx supabase functions deploy save-progress
 ```
 
-If you already deployed in Phase 6, only `send-message` has changed. There is no
-new function to deploy in Phase 7.
+If you already deployed in Phase 7, the new functions are `generate-quiz` and
+`save-progress`. Re-run every deploy after changing a shared helper, because each
+function is bundled with its own copy of `_shared/`.
 
 Keep JWT verification on (the default). The frontend sends the student's access
 token with `supabase.functions.invoke`, and `_shared/auth.ts` checks it before
-any Gemini call. This means a signed-out visitor cannot spend your quota.
+any AI call or database query. This means a signed-out visitor cannot spend your
+quota or read another student's rows.
 
 ### Test locally (optional)
 
@@ -208,14 +233,90 @@ the server from the retrieved rows. The frontend saves that array in
 full-text match, the function falls back to the document's opening chunks so the
 tutor still has context.
 
+Phase 9 adds:
+
+```http
+POST /functions/v1/generate-quiz
+{
+  "documentId": "uuid",           // optional
+  "topic": "Chapters 3–5",        // optional, but one source is required
+  "subject": "Mathematics",
+  "difficulty": "intermediate",
+  "questionCount": 8
+}
+
+→ {
+  "quizId": "uuid",
+  "title": "Integration — revision quiz",
+  "subject": "Mathematics",
+  "topic": "Chapters 3–5",
+  "difficulty": "intermediate",
+  "documentId": "uuid",
+  "sourceFilename": "calculus-notes.pdf",
+  "topics": [
+    { "name": "Integration order", "summary": "...", "priority": "high", "sourcePages": [4, 5] }
+  ],
+  "revisionPlan": [
+    { "day": 1, "title": "Map the method", "focus": "...", "tasks": ["..."], "minutes": 25 }
+  ],
+  "questions": [
+    {
+      "id": "q1",
+      "prompt": "Which variable is integrated first in ...?",
+      "options": ["x", "y", "either", "neither"],
+      "correctIndex": 1,
+      "explanation": "...",
+      "topic": "Integration order"
+    }
+  ],
+  "createdAt": "2026-12-08T12:00:00.000Z"
+}
+```
+
+The quiz is saved before the response, so the id is ready for the next call. The
+frontend validates the response with `frontend/src/lib/examSchemas.ts`.
+
+```http
+POST /functions/v1/save-progress
+{
+  "quizId": "uuid",
+  "answers": [
+    { "questionId": "q1", "selectedIndex": 1 },
+    { "questionId": "q2", "selectedIndex": 0 }
+  ]
+}
+
+→ {
+  "score": 1,
+  "total": 2,
+  "percentage": 50,
+  "progress": [
+    {
+      "topic": "Integration order",
+      "subject": "Mathematics",
+      "masteryLevel": 50,
+      "attempts": 1,
+      "correct": 1,
+      "updatedAt": "2026-12-08T12:00:00.000Z"
+    }
+  ]
+}
+```
+
+`save-progress` never trusts a score from the browser. It loads the quiz under
+RLS, compares each answer with the stored `correctIndex`, inserts the attempt and
+updates mastery with a running average. A quiz generated before the Phase 9
+migration is applied cannot be saved; the function says which migration is
+missing.
+
 All helpers in `_shared/llm.ts` strip markdown fences, validate the JSON with
 Zod, and retry once before showing a friendly error. The frontend validates the
 response again in `frontend/src/lib/aiSchemas.ts`, so a malformed reply can
 never reach the database or the whiteboard.
 
 The prompt roles live in `_shared/prompts.ts`: Lesson Planner, Teaching Agent,
-Hint Generator and Question Evaluator. They share one base prompt but receive
-mode-specific rules for Topic, Homework and Exam Prep.
+Hint Generator, Question Evaluator and Exam Prep planner/writer. They share one
+base prompt but receive mode-specific rules for Topic, Homework and Exam Prep.
 
 Phase 6 adds no Edge Function. The whiteboard renderers live in the frontend.
 This folder only gained a more tolerant stored-state parser in
@@ -244,6 +345,9 @@ right now” and the student can try again. That is expected on a busy free tier
 | “Could not upload the file” | Check that the Phase 7 migration ran and the private `documents` bucket exists |
 | “That document was not found in your account” | It was deleted, or it belongs to another student (RLS hides it) |
 | “Could not search that document” | Run the Phase 7 migration; `match_document_chunks` is missing |
+| “The revision plan was generated but could not be saved” | Run the Phase 9 migration; the `quizzes` table is missing |
+| “Your attempt was saved, but mastery could not be updated” | Run the Phase 9 migration; `learning_progress` is missing |
+| “That quiz was not found in your account” | It was deleted, or it belongs to another student (RLS hides it) |
 
 ---
 
@@ -258,6 +362,14 @@ right now” and the student can try again. That is expected on a busy free tier
   cascades to its messages.
 - `documents`: select / insert / delete only where `auth.uid() = user_id`.
 - `document_chunks`: access is granted through the parent document.
+- `quizzes`: select / insert / delete only where `auth.uid() = user_id`. If a
+  quiz links to a lesson or document, the insert policy also checks that the
+  linked row belongs to the same student.
+- `quiz_attempts`: select / insert only where `auth.uid() = user_id`, and the
+  parent quiz must belong to the same student.
+- `learning_progress`: select / insert / update / delete only where
+  `auth.uid() = user_id`. The unique `(user_id, topic)` constraint makes the
+  running-mastery upsert safe.
 - The `documents` Storage bucket is private. Its policies use
   `storage.foldername(name)[1] = auth.uid()::text`, so an object can only be
   uploaded, read or deleted by the student whose id is the first folder.
@@ -291,3 +403,10 @@ browser, and the extracted chunks are kept in `sessionStorage`. Demo mode does
 not store the original file and caps the text at about 250,000 characters.
 When Supabase is configured, the same code uploads the file to the private
 bucket and writes rows to `documents` and `document_chunks`.
+
+Phase 9 Exam Prep also has a demo fallback. Without Supabase, the app uses a
+small built-in quiz about revision skills instead of calling Gemini, and keeps
+quizzes, attempts and mastery in `sessionStorage`. The page labels this clearly.
+With Supabase configured, `generate-quiz` and `save-progress` store everything in
+`quizzes`, `quiz_attempts` and `learning_progress`, and mastery survives across
+devices.

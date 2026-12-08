@@ -46,7 +46,7 @@ One codebase runs as a **website**, an **installable app (PWA)** and an **Androi
 
 ## Project status
 
-The app is being built in 12 phases. Phases 1–7 are complete and the app runs today in either **demo mode** (no setup) or with a real Supabase + Gemini backend.
+The app is being built in 12 phases. Phases 1–9 are complete and the app runs today in either **demo mode** (no setup) or with a real Supabase + Gemini backend.
 
 | Phase | What it adds | Status |
 | --- | --- | --- |
@@ -57,9 +57,9 @@ The app is being built in 12 phases. Phases 1–7 are complete and the app runs 
 | 5 | Teaching engine: hints (`generate-hint`), answer checks (`evaluate-answer`) and follow-up questions | ✅ Complete |
 | 6 | Real whiteboard: KaTeX, Recharts, SVG diagrams and step history | ✅ Complete |
 | 7 | PDF/photo upload, OCR, page chunks and document-aware answers | ✅ Complete |
-| 8 | Voice tutor | ⏳ Next |
-| 9 | Exam Prep, quizzes and mastery tracking | Planned |
-| 10 | Installable PWA | Planned |
+| 8 | Voice tutor: push-to-talk, spoken replies and interruption | ✅ Complete |
+| 9 | Exam Prep: topics, revision plan, practice quizzes and mastery tracking | ✅ Complete |
+| 10 | Installable PWA | ⏳ Next |
 | 11 | Android build with Capacitor | Planned |
 | 12 | Security review, tests and performance polish | Planned |
 
@@ -95,13 +95,17 @@ live today.
 
 ### 🎙️ Voice Tutor
 - Push-to-talk: speak your question, hear the answer
-- Interrupt the tutor at any time
-- Text input is always available as a fallback
+- Spoken tutor replies, hints and checkpoint feedback
+- Interrupt the tutor at any time with Stop, the microphone, or a new message
+- Text input is always available as a fallback; browsers without the Web Speech API get a clear message
 
 ### 📝 Exam Preparation
-- Extracts chapters and topics from your study material
-- Teaches each topic, then generates practice questions
-- Evaluates answers and tracks mastery per topic
+- Extracts chapters and topics from a PDF or a focus topic
+- Builds a short revision plan with concrete, timed sessions
+- Opens a focused exam-prep lesson for any extracted topic
+- Generates multiple-choice practice quizzes with explanations
+- Grades each attempt and tracks mastery per topic
+- Shows the weakest topics first, with recent quiz history
 
 ### Three learning modes, one teaching engine
 
@@ -149,6 +153,15 @@ code. If one element is malformed or uses a type the app does not know yet, it
 becomes a small placeholder and the rest of the lesson still works. The **History**
 button lists the steps you have already visited, while the dots in the footer let
 you move around the whole lesson.
+
+Exam Prep uses the same teaching engine in a different shape. `generate-quiz`
+samples pages across the selected document (or uses a typed topic), asks Gemini
+for the key topics, a revision plan and a quiz in one structured response, then
+saves the quiz before returning it. When the student submits, `save-progress`
+grades every answer against the stored correct options, records the attempt and
+moves a running mastery average for each topic. The browser grades the same quiz
+locally so the results screen appears instantly; the server result is the one
+that is stored.
 
 ---
 
@@ -233,13 +246,13 @@ Render text, KaTeX equations, Recharts graphs and SVG diagrams from validated AI
 Upload PDFs and photos, extract text with PDF.js, run Tesseract OCR on scans, review the text, split it into page-aware chunks and retrieve the best passages for each tutor reply.
 **Result:** a tutor that understands your notes and cites page numbers, with a browser-only extraction step that keeps files private.
 
-### Phase 8: Voice
-Add the microphone interface, speech recognition, spoken answers and interruption handling.
-**Result:** a voice-enabled tutor.
+### Phase 8: Voice ✅
+Add push-to-talk speech recognition, spoken tutor replies, a per-lesson voice toggle, replay buttons and stop/interrupt controls, with feature detection and a typed fallback.
+**Result:** a tutor you can talk to in supported browsers, while every lesson still works with the keyboard.
 
-### Phase 9: Exam preparation
-Extract topics, build revision plans, generate quizzes, evaluate answers and track progress.
-**Result:** a complete exam prep mode.
+### Phase 9: Exam preparation ✅
+Extract topics from a document, build a revision plan, generate a multiple-choice quiz, grade it on the server and track mastery per topic.
+**Result:** a complete exam prep flow and a progress page, plus demo-mode fallbacks.
 
 ### Phase 10: Installable web app
 Add the manifest, icons, offline app shell, mobile layouts and microphone permission handling.
@@ -284,10 +297,11 @@ If you skip this step the app still runs in **demo mode** — no accounts, and l
 
 ### 3. Set up the database
 
-There are two migrations. Run them **in order**:
+There are three migrations. Run them **in order**:
 
 1. [`20261207000000_phase3_auth_and_lessons.sql`](./supabase/migrations/20261207000000_phase3_auth_and_lessons.sql) creates `profiles`, `lessons` and `messages` with Row Level Security.
 2. [`20261208000000_phase7_documents.sql`](./supabase/migrations/20261208000000_phase7_documents.sql) creates `documents`, `document_chunks`, the full-text search function, the private `documents` Storage bucket and its policies, and adds page citations to messages.
+3. [`20261208120000_phase9_exam_prep.sql`](./supabase/migrations/20261208120000_phase9_exam_prep.sql) creates `quizzes`, `quiz_attempts` and `learning_progress` with their RLS policies and indexes.
 
 Paste each file into the Supabase **SQL Editor**, or use the CLI:
 
@@ -308,7 +322,7 @@ npx supabase init
 npx supabase link --project-ref <your-project-ref>
 ```
 
-Store the Gemini key as a server-side secret, then deploy the four functions:
+Store the Gemini key as a server-side secret, then deploy the six functions:
 
 ```bash
 npx supabase secrets set GEMINI_API_KEY=your-gemini-key
@@ -316,6 +330,8 @@ npx supabase functions deploy generate-lesson
 npx supabase functions deploy send-message
 npx supabase functions deploy generate-hint
 npx supabase functions deploy evaluate-answer
+npx supabase functions deploy generate-quiz
+npx supabase functions deploy save-progress
 ```
 
 The model defaults to `gemini-2.5-flash`; override it with an optional secret:
@@ -327,7 +343,8 @@ npx supabase secrets set GEMINI_MODEL=gemini-2.5-flash
 Each function verifies the student's Supabase token before calling Gemini, so
 they must be deployed normally (JWT verification stays on). Phase 7 adds no new
 function, but **redeploy `send-message`** so document retrieval and page citations
-are live. Full instructions, local testing and the request/response contracts are
+are live. Phase 9 adds `generate-quiz` and `save-progress`, so redeploy both.
+Full instructions, local testing and the request/response contracts are
 in [`supabase/README.md`](./supabase/README.md).
 
 ### 5. Start the app
@@ -372,6 +389,21 @@ In demo mode the extracted text lives in `sessionStorage`, so it disappears when
 the tab closes. With Supabase configured, the original file goes into the private
 `documents` bucket and the chunks go into `document_chunks` with RLS.
 
+### 8. Try Exam Prep
+
+1. Open **Exam Prep** in the sidebar.
+2. Pick an uploaded document, or leave the material on “No document” and type a focus topic.
+3. Choose the subject, level and quiz length, then press **Build revision plan**.
+4. Review the key topics and the revision plan, then press **Start the quiz**.
+5. Answer every question and press **See results**. The score appears immediately; the explanations show why each answer is right or wrong.
+6. Open **Progress** to see the mastery bars and the attempt history.
+
+In demo mode the app uses a short built-in revision-skills quiz and keeps quizzes,
+attempts and mastery in `sessionStorage`. With Supabase configured, the quiz is
+stored in `quizzes`, each attempt in `quiz_attempts`, and mastery in
+`learning_progress`. If the quiz is generated but saving the progress fails, the
+results screen keeps your score and offers a retry button.
+
 ### Build for Android
 
 ```bash
@@ -395,21 +427,25 @@ study-ai/
 │   └── src/
 │       ├── components/    Layout, Sidebar, Navbar, ProtectedRoute, lesson panels,
 │       │                  whiteboard/ (KaTeX, Recharts, SVG diagrams),
+│       │                  exam/ (setup, revision plan, quiz runner, results),
 │       │                  FileUploader, DocumentViewer
 │       ├── context/       AuthProvider, auth context, useAuth hook
-│       ├── pages/         Home, Dashboard, Documents, LessonWorkspace,
-│       │                  NewLesson, Settings, Auth (login + signup)
+│       ├── hooks/         useTutorVoice (spoken replies + interruption)
+│       ├── pages/         Home, Dashboard, Documents, ExamPrep, Progress,
+│       │                  LessonWorkspace, NewLesson, Settings, Auth
 │       ├── services/      supabase, aiService, authService, lessonService,
-│       │                  documentService
-│       ├── lib/           env, AI/lesson/whiteboard/document Zod schemas,
-│       │                  demo stores, date and demo-teaching helpers
+│       │                  documentService, examService, speechRecognition,
+│       │                  speechSynthesis
+│       ├── lib/           env, AI/lesson/whiteboard/document/exam Zod schemas,
+│       │                  quiz grading, demo stores, date and teaching helpers
 │       ├── utils/         pdfExtractor, imageOCR, textChunker
-│       ├── types/         lesson, document, profile and database row types
+│       ├── types/         lesson, document, exam, profile and database row types
 │       └── App.tsx
 ├── supabase/
 │   ├── migrations/        Database schema, storage policies and indexes
 │   ├── functions/         Shared helpers + generate-lesson, send-message,
-│   │                      generate-hint, evaluate-answer
+│   │                      generate-hint, evaluate-answer, generate-quiz,
+│   │                      save-progress
 │   └── README.md          Supabase setup guide
 ├── README.md
 └── AGENTS.md
@@ -427,17 +463,24 @@ study-ai/
 | `documents` | Uploaded files and their metadata |
 | `document_chunks` | Page-aware searchable text with a generated `tsvector` and GIN index |
 | `whiteboard_elements` | Reserved for a later split; whiteboard content stays in `lessons.lesson_state` |
-| `quizzes` | Generated practice questions *(Phase 9)* |
-| `quiz_attempts` | Student answers and scores *(Phase 9)* |
-| `learning_progress` | Mastery level for each topic *(Phase 9)* |
+| `quizzes` | Generated practice quizzes with topics, revision plan and questions |
+| `quiz_attempts` | Completed attempts with graded answers and score |
+| `learning_progress` | Mastery level for each topic, updated after every attempt |
 
 Phase 3 ships the first three tables. Phase 7 adds `documents` and
-`document_chunks`, plus a private `documents` Storage bucket. Whiteboard content
-stays in `lessons.lesson_state`. Row Level Security is enabled on every table,
-so each student can only see their own data; Storage policies check that the
-first folder in the object path is the student's user id. Lesson steps live in
+`document_chunks`, plus a private `documents` Storage bucket. Phase 9 adds
+`quizzes`, `quiz_attempts` and `learning_progress`. Whiteboard content stays in
+`lessons.lesson_state`. Row Level Security is enabled on every table, so each
+student can only see their own data; Storage policies check that the first folder
+in the object path is the student's user id. Lesson steps live in
 `lessons.lesson_state` (validated with Zod) and are stored separately from chat
 messages, so a lesson can resume at an exact step.
+
+Quizzes can link to a lesson or a document, but both links are optional, so a
+student can build one from a typed topic. `save-progress` reads the stored
+correct answers and writes `quiz_attempts`; the browser never decides the saved
+score. Mastery is a running average per topic, weighted by the number of
+attempts, so one early quiz cannot pin a topic at 100% forever.
 
 Document search uses the `match_document_chunks` SQL function with
 `websearch_to_tsquery`. It is a `security invoker` function, so the caller's RLS
@@ -455,8 +498,8 @@ policies still decide which chunks are visible. No vector database is needed.
 | `generate-hint` | Gives a clue without the answer |
 | `generate-whiteboard` | Not needed; `generate-lesson` already returns whiteboard elements |
 | `process-document` | Not needed in v1; extraction and OCR run in the browser |
-| `generate-quiz` | Creates practice questions *(Phase 9)* |
-| `save-progress` | Saves learning progress *(Phase 9)* |
+| `generate-quiz` | Extracts topics, writes a revision plan and saves a practice quiz |
+| `save-progress` | Grades an attempt against the stored quiz and updates mastery |
 
 Phase 4 ships `generate-lesson` and `send-message`; Phase 5 adds
 `generate-hint` and `evaluate-answer`. Phase 6 needed no new function: the planner
@@ -471,6 +514,16 @@ returns a validated `sources` list that the UI turns into page chips. Every
 function checks the student's token first, so only signed-in users can call the
 AI or search their own documents. Checkpoint feedback is saved as ordinary chat
 messages, which gives the next tutor reply useful context.
+
+Phase 9 adds `generate-quiz` and `save-progress`. `generate-quiz` reads a sample
+of pages spread across the chosen document (not a keyword search), validates
+Gemini's topics, plan and questions with Zod, renumbers the questions and saves
+the quiz itself. Saving on the server keeps the correct answers out of the
+browser's storage and means a slow AI response is never lost between generation
+and saving. `save-progress` reloads that quiz under RLS, grades every question
+again, inserts a `quiz_attempts` row, then updates `learning_progress` for each
+topic with a running average. Answers are limited to one of the four option
+indexes, so the endpoint cannot be used to write arbitrary progress data.
 
 **Example request to `generate-lesson`**
 
@@ -559,6 +612,58 @@ messages, which gives the next tutor reply useful context.
 `sources` array is built by the server from the retrieved passages, not written
 by the model, so a citation can only point at text that actually exists in the
 student's document.
+
+**Example request to `generate-quiz`**
+
+```json
+{
+  "documentId": "9c8b7a65-4d3e-4f21-8a90-123456789abc",
+  "topic": "Chapters 3–5",
+  "subject": "Mathematics",
+  "difficulty": "intermediate",
+  "questionCount": 8
+}
+```
+
+`documentId` and `topic` are both optional, but at least one is required. The
+response contains the saved quiz id plus camelCase `topics`, `revisionPlan` and
+`questions`. Each question has exactly four options, a 0-based `correctIndex`
+and an explanation. The frontend validates that response again with Zod.
+
+**Example request to `save-progress`**
+
+```json
+{
+  "quizId": "4a2f8c1e-7b3d-4e6f-9a10-0b1c2d3e4f50",
+  "answers": [
+    { "questionId": "q1", "selectedIndex": 2 },
+    { "questionId": "q2", "selectedIndex": 0 }
+  ]
+}
+```
+
+**Example response**
+
+```json
+{
+  "score": 1,
+  "total": 2,
+  "percentage": 50,
+  "progress": [
+    {
+      "topic": "Integration order",
+      "subject": "Mathematics",
+      "masteryLevel": 50,
+      "attempts": 1,
+      "correct": 1,
+      "updatedAt": "2026-12-08T12:00:00.000Z"
+    }
+  ]
+}
+```
+
+The quiz is generated and saved in one call, so `generate-quiz` needs the Phase 9
+migration. If the function returns a save error, run the migration and try again.
 
 The app uses `can_advance` to show a **Continue** button. `verdict` is one of
 `correct`, `partial` or `incorrect`; a partial answer can still advance when the
