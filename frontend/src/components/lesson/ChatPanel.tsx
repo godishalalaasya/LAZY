@@ -1,8 +1,9 @@
-import { BookOpen, FileText, Send, Sparkles } from 'lucide-react'
+import { BookOpen, FileText, Send, Sparkles, Volume2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../../context/useAuth'
 import type { DocumentSummary } from '../../types/document'
 import type { ChatMessage } from '../../types/lesson'
+import VoiceControls from './VoiceControls'
 
 interface ChatPanelProps {
   messages: ChatMessage[]
@@ -16,6 +17,13 @@ interface ChatPanelProps {
   documents: DocumentSummary[]
   selectedDocumentId: string | null
   onSelectDocument: (documentId: string | null) => void
+  /** Phase 8: spoken replies, push-to-talk and interruption. */
+  voiceRepliesEnabled: boolean
+  voiceRepliesSupported: boolean
+  speaking: boolean
+  onToggleVoiceReplies: () => void
+  onStopSpeaking: () => void
+  onSpeakMessage: (text: string) => void
 }
 
 const quickPrompts = ['Give me a hint', 'Show me an example', "I'm ready"]
@@ -39,6 +47,12 @@ export default function ChatPanel({
   documents,
   selectedDocumentId,
   onSelectDocument,
+  voiceRepliesEnabled,
+  voiceRepliesSupported,
+  speaking,
+  onToggleVoiceReplies,
+  onStopSpeaking,
+  onSpeakMessage,
 }: ChatPanelProps) {
   const { isDemo } = useAuth()
   const [draft, setDraft] = useState('')
@@ -64,8 +78,30 @@ export default function ChatPanel({
   const submit = (text: string) => {
     const content = text.trim()
     if (!content || pending) return
+    // Sending a message is also an interruption: stop the current reply.
+    onStopSpeaking()
     onSend(content)
     setDraft('')
+  }
+
+  /**
+   * Push-to-talk result.
+   *
+   * An empty composer sends the spoken question straight away, matching the
+   * "speak your question, hear the answer" flow. If the student had already
+   * typed something, append the transcript so no text is lost.
+   */
+  const handleTranscript = (text: string) => {
+    const content = text.trim()
+    if (!content) return
+
+    if (pending || draft.trim().length > 0) {
+      setDraft((current) => `${current.trimEnd()} ${content}`.trim())
+      textareaRef.current?.focus()
+      return
+    }
+
+    submit(content)
   }
 
   return (
@@ -131,9 +167,26 @@ export default function ChatPanel({
                   </div>
                 )}
 
-                <p className="mt-1 px-1 text-[10px] text-slate-400">
-                  {isTutor ? 'Tutor' : 'You'} · {formatClock(message.createdAt)}
-                </p>
+                <div
+                  className={`mt-1 flex items-center gap-1.5 px-1 text-[10px] text-slate-400 ${
+                    isTutor ? '' : 'justify-end'
+                  }`}
+                >
+                  <span>
+                    {isTutor ? 'Tutor' : 'You'} · {formatClock(message.createdAt)}
+                  </span>
+                  {isTutor && voiceRepliesSupported && (
+                    <button
+                      type="button"
+                      onClick={() => onSpeakMessage(message.content)}
+                      aria-label="Read this tutor reply aloud"
+                      className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 font-semibold transition hover:bg-slate-100 hover:text-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    >
+                      <Volume2 size={10} />
+                      Listen
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           )
@@ -182,7 +235,7 @@ export default function ChatPanel({
           </div>
         )}
 
-        <div className="flex gap-2 overflow-x-auto px-3 pt-3">
+        <div className="flex gap-2 overflow-x-auto px-3 pb-2 pt-3">
           {quickPrompts.map((prompt) => (
             <button
               key={prompt}
@@ -195,6 +248,16 @@ export default function ChatPanel({
             </button>
           ))}
         </div>
+
+        <VoiceControls
+          onTranscript={handleTranscript}
+          disabled={pending}
+          voiceRepliesEnabled={voiceRepliesEnabled}
+          onToggleVoiceReplies={onToggleVoiceReplies}
+          speaking={speaking}
+          onStopSpeaking={onStopSpeaking}
+          speechOutputSupported={voiceRepliesSupported}
+        />
 
         <form
           onSubmit={(event) => {

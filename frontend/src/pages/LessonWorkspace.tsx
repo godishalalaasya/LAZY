@@ -6,6 +6,7 @@ import {
   MessageCircle,
   PencilRuler,
   Sparkles,
+  Square,
   X,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -14,6 +15,7 @@ import { useAuth } from '../context/useAuth'
 import ChatPanel from '../components/lesson/ChatPanel'
 import WhiteboardPanel from '../components/lesson/WhiteboardPanel'
 import type { CheckpointAction } from '../components/lesson/CheckpointCard'
+import { useTutorVoice } from '../hooks/useTutorVoice'
 import { buildTutorReply } from '../data/mockLessons'
 import { buildDemoDocumentReply } from '../lib/demoDocumentReply'
 import { toSourceReferences } from '../lib/documentSources'
@@ -83,6 +85,9 @@ export default function LessonWorkspace() {
   // Increments for each hint/evaluation request so a late reply cannot clear a
   // newer request's loading state or land on another step.
   const checkpointRequestRef = useRef(0)
+
+  // Phase 8: spoken replies, push-to-talk and the stop/interrupt control.
+  const voice = useTutorVoice()
 
   // Load once per lesson (and again if the student presses "Try again").
   useEffect(() => {
@@ -161,6 +166,9 @@ export default function LessonWorkspace() {
     if (!current) return
     if (stepNumber < 1 || stepNumber > current.steps.length) return
 
+    // Moving on interrupts whatever the tutor was saying.
+    voice.stop()
+
     const next: LessonDetail = { ...current, currentStep: stepNumber }
     applyLesson(next)
     setHighestStepSeen((highest) => Math.max(highest, stepNumber))
@@ -234,6 +242,9 @@ export default function LessonWorkspace() {
     const current = lessonRef.current
     if (!current) return
 
+    // Asking for a hint interrupts the previous spoken reply.
+    voice.stop()
+
     const stepNumber = current.currentStep
     const lessonIdAtRequest = current.id
     const requestId = checkpointRequestRef.current + 1
@@ -263,6 +274,8 @@ export default function LessonWorkspace() {
         }
 
         setHint(text)
+        // Reading the hint aloud keeps eyes on the whiteboard.
+        voice.speak(text)
       } catch (error) {
         console.error('Could not get a hint:', error)
         if (lessonRef.current?.id === lessonIdAtRequest) {
@@ -284,6 +297,9 @@ export default function LessonWorkspace() {
 
     const current = lessonRef.current
     if (!current) return
+
+    // Checking an answer interrupts the previous spoken reply.
+    voice.stop()
 
     const stepNumber = current.currentStep
     const step = current.steps[stepNumber - 1]
@@ -319,6 +335,8 @@ export default function LessonWorkspace() {
         setEvaluation({ ...result, stepNumber })
         // The evaluator's own hint replaces any hint requested earlier.
         setHint(null)
+        // Speak the verdict so the student can stay on the whiteboard.
+        voice.speak(formatEvaluationMessage(result))
         void recordCheckpointExchange(lessonIdAtCheck, answer, result)
       } catch (error) {
         console.error('Could not check answer:', error)
@@ -340,6 +358,9 @@ export default function LessonWorkspace() {
 
     const current = lessonRef.current
     if (!current) return
+
+    // A new question interrupts the previous answer.
+    voice.stop()
 
     // Remember which lesson this message belongs to. If the student navigates
     // to another lesson mid-reply, the late result must not touch the new page.
@@ -404,6 +425,10 @@ export default function LessonWorkspace() {
           ...afterReply,
           messages: [...afterReply.messages, tutorMessage],
         })
+
+        // Phase 8: read the reply aloud when spoken replies are on. The stop
+        // button, the microphone or any new message interrupts it.
+        voice.speak(reply)
 
         if (activeTabRef.current !== 'chat') setUnread(true)
       } catch (error) {
@@ -537,6 +562,18 @@ export default function LessonWorkspace() {
               {step.step}/{totalSteps}
             </span>
 
+            {voice.speaking && (
+              <button
+                type="button"
+                onClick={voice.stop}
+                aria-label="Stop spoken reply"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-100"
+              >
+                <Square size={11} fill="currentColor" />
+                <span className="hidden sm:inline">Stop voice</span>
+              </button>
+            )}
+
             <Link
               to="/dashboard"
               className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 sm:text-sm"
@@ -664,6 +701,12 @@ export default function LessonWorkspace() {
             documents={documents}
             selectedDocumentId={selectedDocumentId}
             onSelectDocument={setSelectedDocumentId}
+            voiceRepliesEnabled={voice.enabled}
+            voiceRepliesSupported={voice.supported}
+            speaking={voice.speaking}
+            onToggleVoiceReplies={voice.toggleEnabled}
+            onStopSpeaking={voice.stop}
+            onSpeakMessage={voice.speakNow}
           />
         </aside>
       </main>
