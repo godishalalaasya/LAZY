@@ -1,5 +1,6 @@
 import { recentLessons } from '../data/mock'
 import { buildSeedLessons } from '../data/mockLessons'
+import { parseLessonState } from './lessonState'
 import type { LessonDetail, LessonSummary } from '../types/lesson'
 
 /**
@@ -64,9 +65,27 @@ function readSavedLesson(id: string): LessonDetail | null {
   return isLessonDetail(saved) ? saved : null
 }
 
+/**
+ * Re-validate a stored lesson before it reaches the whiteboard.
+ *
+ * sessionStorage can hold data written by an older version of the app. Parsing
+ * the steps here gives us the same safety as the Supabase path: unknown element
+ * types become placeholders and a malformed step is rejected cleanly.
+ */
+function prepareLesson(lesson: LessonDetail): LessonDetail | null {
+  const steps = parseLessonState({ steps: lesson.steps })
+  if (!steps) return null
+
+  const currentStep = Math.min(Math.max(lesson.currentStep, 1), steps.length)
+  return { ...lesson, currentStep, steps }
+}
+
 /** Load a saved copy first, then fall back to the seeded lesson. */
 export function loadLesson(id: string): LessonDetail | null {
-  return readSavedLesson(id) ?? seedLessons.find((lesson) => lesson.id === id) ?? null
+  const lesson =
+    readSavedLesson(id) ?? seedLessons.find((seed) => seed.id === id) ?? null
+
+  return lesson ? prepareLesson(lesson) : null
 }
 
 /** Save the whole lesson snapshot after a message or step change. */
@@ -110,8 +129,9 @@ export function getLessonSummaries(): LessonSummary[] {
 
   const seeded = recentLessons.map((summary) => {
     const saved = readSavedLesson(summary.id)
-    if (!saved) return summary
-    return { ...toSummary(saved, 'Just now'), title: summary.title }
+    const prepared = saved ? prepareLesson(saved) : null
+    if (!prepared) return summary
+    return { ...toSummary(prepared, 'Just now'), title: summary.title }
   })
 
   return [...custom, ...seeded]

@@ -1,12 +1,29 @@
+import { LoaderCircle } from 'lucide-react'
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import Layout from './components/Layout'
 import ProtectedRoute from './components/ProtectedRoute'
 import AuthPage from './pages/Auth'
 import Dashboard from './pages/Dashboard'
 import Home from './pages/Home'
-import LessonWorkspace from './pages/LessonWorkspace'
 import NewLesson from './pages/NewLesson'
 import Settings from './pages/Settings'
+
+/**
+ * The lesson workspace pulls in KaTeX and Recharts, which are large. Loading it
+ * only when a lesson opens keeps the landing page and dashboard quick, and puts
+ * all whiteboard code in its own JavaScript chunk.
+ */
+const LessonWorkspace = lazy(() => import('./pages/LessonWorkspace'))
+
+function WorkspaceLoading() {
+  return (
+    <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-canvas text-slate-500">
+      <LoaderCircle size={24} className="animate-spin text-emerald-600" />
+      <p className="text-sm font-medium">Opening your lesson…</p>
+    </div>
+  )
+}
 
 export default function App() {
   return (
@@ -21,7 +38,9 @@ export default function App() {
           path="lessons/:lessonId"
           element={
             <ProtectedRoute>
-              <LessonWorkspace />
+              <Suspense fallback={<WorkspaceLoading />}>
+                <LessonWorkspace />
+              </Suspense>
             </ProtectedRoute>
           }
         />

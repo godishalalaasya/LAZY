@@ -10,12 +10,20 @@ export type LearningMode = 'topic' | 'homework' | 'exam'
 
 export type Difficulty = 'beginner' | 'intermediate' | 'advanced'
 
-/** A single item the whiteboard knows how to draw. */
+/**
+ * A single item the whiteboard knows how to draw.
+ *
+ * `unknown` exists for forward compatibility. If an older app version opens a
+ * lesson that uses an element type added later, the schema turns that element
+ * into an `unknown` item instead of rejecting the whole lesson. The whiteboard
+ * shows a friendly placeholder for it.
+ */
 export type WhiteboardElement =
   | { type: 'text'; content: string }
   | { type: 'equation'; content: string }
   | { type: 'graph'; data: number[] }
   | { type: 'diagram'; shape: string }
+  | { type: 'unknown'; originalType: string }
 
 export interface LessonStep {
   /** 1-based step number, matching the AI contract. */

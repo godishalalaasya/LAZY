@@ -1,27 +1,29 @@
 import { z } from 'zod'
 import type { LessonStep } from '../types/lesson'
+import {
+  knownWhiteboardElementSchema,
+  normalizeWhiteboardElements,
+} from './whiteboardElements'
 
 /**
  * Validation for everything stored in `lessons.lesson_state`.
  *
- * Lesson content can come from the browser today and from Gemini in Phase 4.
- * Parsing it with Zod before rendering means a malformed step can never crash
- * the whiteboard — it is simply treated as an invalid lesson.
+ * Lesson content can come from old browser data, the database, or Gemini. The
+ * step structure must be valid, but individual whiteboard elements are allowed
+ * to be unknown: `normalizeWhiteboardElements` turns those into placeholders.
+ * That keeps a single unsupported item from hiding the rest of the lesson.
  */
 
-export const whiteboardElementSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('text'), content: z.string() }),
-  z.object({ type: z.literal('equation'), content: z.string() }),
-  z.object({ type: z.literal('graph'), data: z.array(z.number()) }),
-  z.object({ type: z.literal('diagram'), shape: z.string() }),
-])
+/** Strict schema for the elements this app can draw. */
+export const whiteboardElementSchema = knownWhiteboardElementSchema
 
 export const lessonStepSchema = z.object({
   step: z.number().int().min(1),
   title: z.string(),
   explanation: z.string(),
-  elements: z.array(whiteboardElementSchema),
-  checkpointQuestion: z.string().nullable(),
+  // Validate the array container here; validate each element separately below.
+  elements: z.array(z.unknown()),
+  checkpointQuestion: z.string().nullable().optional(),
 })
 
 export const lessonStateSchema = z.object({
@@ -29,13 +31,20 @@ export const lessonStateSchema = z.object({
 })
 
 /**
- * Return the steps if `lesson_state` is valid, otherwise `null`.
+ * Return the steps if the lesson structure is valid, otherwise `null`.
  * `safeParse` never throws, which keeps page rendering predictable.
  */
 export function parseLessonState(value: unknown): LessonStep[] | null {
   const result = lessonStateSchema.safeParse(value)
   if (!result.success) return null
-  return result.data.steps as LessonStep[]
+
+  return result.data.steps.map((step) => ({
+    step: step.step,
+    title: step.title,
+    explanation: step.explanation,
+    elements: normalizeWhiteboardElements(step.elements),
+    checkpointQuestion: step.checkpointQuestion?.trim() || null,
+  }))
 }
 
 /** Re-exported for convenience when building whiteboard data. */

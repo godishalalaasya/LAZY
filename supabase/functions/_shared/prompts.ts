@@ -97,6 +97,8 @@ function formatElements(step: StoredLessonStep): string {
           return `Graph data: ${element.data.join(', ')}`
         case 'diagram':
           return `Diagram: ${element.shape}`
+        case 'unknown':
+          return `Unsupported whiteboard element (${element.originalType}); ignore it.`
       }
     })
     .join('\n')
@@ -125,6 +127,8 @@ Rules:
   {"type":"equation","content":"LaTeX..."}
   {"type":"graph","data":[0,1,4,9]}
   {"type":"diagram","shape":"short description"}
+- For diagrams, begin the shape text with one of the built-in drawings: "right triangle", "unit circle", "sine wave", "number line", "process diagram", "bar chart", "molecule" or "coordinate axes". Add the labels or meaning after that, for example: "right triangle with legs a and b and hypotenuse c".
+- Write equations as LaTeX without $ delimiters.
 - "checkpoint_question" is one short question, or null on the final step.
 - Escape backslashes in LaTeX strings so the JSON stays valid.
 - No markdown, no commentary, no code fences. Return only the JSON object.`

@@ -63,7 +63,11 @@ const doubleIntegration: LessonDetail = {
         },
         {
           type: 'equation',
-          content: '∫ₐᵇ f(x) dx  →  the area under f(x) from a to b',
+          content: '\\int_a^b f(x)\\,dx',
+        },
+        {
+          type: 'diagram',
+          shape: 'number line from a to b with the interval highlighted',
         },
       ],
       checkpointQuestion: 'In your own words, what does a single integral add up?',
@@ -81,7 +85,8 @@ const doubleIntegration: LessonDetail = {
         },
         {
           type: 'equation',
-          content: '∫₀² (x + y) dy = xy + y²/2  |₀²',
+          content:
+            '\\int_0^2 (x + y)\\,dy = \\left[xy + \\frac{y^2}{2}\\right]_0^2',
         },
         {
           type: 'text',
@@ -99,7 +104,7 @@ const doubleIntegration: LessonDetail = {
       elements: [
         {
           type: 'equation',
-          content: '∫ 2x dx = x² + C',
+          content: '\\int 2x\\,dx = x^2 + C',
         },
         {
           type: 'text',
@@ -117,7 +122,12 @@ const doubleIntegration: LessonDetail = {
       elements: [
         {
           type: 'equation',
-          content: '∫₀¹ ∫₀² (x + y) dy dx',
+          content: '\\int_0^1 \\int_0^2 (x + y)\\,dy\\,dx',
+        },
+        {
+          type: 'diagram',
+          shape:
+            'coordinate axes showing the rectangular region x from 0 to 1 and y from 0 to 2',
         },
         {
           type: 'text',
@@ -139,7 +149,7 @@ const doubleIntegration: LessonDetail = {
           content:
             'The area under a growing curve is exactly what integration measures. This preview shows the shape of x².',
         },
-        { type: 'graph', data: [0, 1, 4, 9, 16] },
+        { type: 'graph', data: [0, 1, 4, 9, 16, 25] },
       ],
       checkpointQuestion: null,
     },
@@ -186,11 +196,11 @@ const genericStepTitles: Record<string, string[]> = {
 function equationFor(subject: string): string | null {
   switch (subject) {
     case 'Mathematics':
-      return 'f(x) = x² + 2x + 1'
+      return 'f(x) = x^2 + 2x + 1'
     case 'Physics':
-      return 'F = m × a'
+      return 'F = m \\cdot a'
     case 'Chemistry':
-      return '2H₂ + O₂ → 2H₂O'
+      return '2H_2 + O_2 \\rightarrow 2H_2O'
     default:
       return null
   }
@@ -411,7 +421,7 @@ export function buildTutorReply(lesson: LessonDetail, studentText: string): stri
         element.type === 'equation',
     )
     return equation
-      ? `Here's the pattern on the board: ${equation.content}. See if you can match it to the checkpoint.`
+      ? 'The worked pattern is on the whiteboard. Compare its left and right sides, then try the checkpoint. I will not spell it out yet.'
       : 'Try the simplest possible case first. Strip away the extra detail, solve that, then add one piece back at a time.'
   }
 

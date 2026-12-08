@@ -62,12 +62,12 @@ function hintFor(step: LessonStep, mode: LessonDetail['mode']): string {
 
   if (mode === 'homework') {
     return equation
-      ? `Focus on one move at a time. The board shows ${equation.content}. What is the first step you tried?`
+      ? `Focus on one move at a time. Look at the equation on the board and tell me the first step you tried.`
       : `Don't aim for the whole solution yet. Re-read “${step.title}” and tell me the first move you would try.`
   }
 
   return equation
-    ? `Look at the board: ${equation.content}. Which part of that matches the checkpoint “${checkpoint}”?`
+    ? `Look at the equation on the board. Which part of it matches the checkpoint “${checkpoint}”?`
     : `Make the question smaller: “${checkpoint}”. What is the first idea in “${step.title}” you can explain in your own words?`
 }
 

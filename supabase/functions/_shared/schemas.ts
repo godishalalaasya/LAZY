@@ -33,14 +33,43 @@ export const tutorReplySchema = z.object({
 })
 
 /** The camelCase shape saved in `lessons.lesson_state`. */
-export const storedLessonStepSchema = z.object({
+const rawStoredLessonStepSchema = z.object({
   step: z.number().int().min(1),
   title: z.string(),
   explanation: z.string(),
-  // Older lessons may not have elements, so default to an empty board.
-  elements: z.array(whiteboardElementSchema).default([]),
+  // Validate elements one by one below. A single unsupported type should not
+  // make the whole lesson unusable for hints or answer checks.
+  elements: z.array(z.unknown()).default([]),
   checkpointQuestion: z.string().nullable().optional(),
 })
+
+export type StoredWhiteboardElement =
+  | z.infer<typeof whiteboardElementSchema>
+  | { type: 'unknown'; originalType: string }
+
+/** Keep known elements and replace unknown ones with a safe placeholder. */
+function normalizeStoredElements(raw: unknown[]): StoredWhiteboardElement[] {
+  return raw.flatMap((value): StoredWhiteboardElement[] => {
+    const parsed = whiteboardElementSchema.safeParse(value)
+    if (parsed.success) return [parsed.data]
+
+    if (value && typeof value === 'object' && 'type' in value) {
+      const type = (value as { type?: unknown }).type
+      if (typeof type === 'string' && type.trim()) {
+        return [{ type: 'unknown' as const, originalType: type.trim().slice(0, 40) }]
+      }
+    }
+
+    return []
+  })
+}
+
+export const storedLessonStepSchema = rawStoredLessonStepSchema.transform(
+  (step) => ({
+    ...step,
+    elements: normalizeStoredElements(step.elements),
+  }),
+)
 
 export const storedLessonStateSchema = z.object({
   steps: z.array(storedLessonStepSchema).min(1),

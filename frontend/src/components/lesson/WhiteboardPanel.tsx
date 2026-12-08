@@ -2,22 +2,25 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  History,
   PencilRuler,
-  Shapes,
 } from 'lucide-react'
+import { useState } from 'react'
 import { modeNames } from '../../data/mock'
 import type {
   AnswerEvaluationState,
   LessonDetail,
   LessonStep,
-  WhiteboardElement,
 } from '../../types/lesson'
+import Whiteboard from '../whiteboard/Whiteboard'
 import CheckpointCard from './CheckpointCard'
 import type { CheckpointAction } from './CheckpointCard'
 
 interface WhiteboardPanelProps {
   lesson: LessonDetail
   step: LessonStep
+  /** The highest step the student has reached in this visit. */
+  highestStepSeen: number
   /** Feedback and hints belong to the current step; the page clears them on navigation. */
   evaluation: AnswerEvaluationState | null
   hint: string | null
@@ -44,146 +47,10 @@ const modeAccent: Record<LessonDetail['mode'], string> = {
   exam: 'bg-violet-100 text-violet-700',
 }
 
-/** A deliberately simple Phase 2 graph. Recharts arrives with the real whiteboard. */
-function GraphPreview({ data }: { data: number[] }) {
-  const width = 560
-  const height = 200
-  const padding = 28
-  const values = data.length > 0 ? data : [0]
-  const max = Math.max(...values)
-  const min = Math.min(...values)
-  const range = max - min || 1
-  const lastIndex = Math.max(values.length - 1, 1)
-
-  const points = values.map((value, index) => ({
-    x: padding + (index / lastIndex) * (width - padding * 2),
-    y: height - padding - ((value - min) / range) * (height - padding * 2),
-  }))
-
-  const line = points.map((point) => `${point.x},${point.y}`).join(' ')
-  const area = `${padding},${height - padding} ${line} ${
-    width - padding
-  },${height - padding}`
-
-  return (
-    <div className="rounded-2xl border border-slate-200 bg-white/85 p-4 shadow-sm">
-      <div className="mb-2 flex items-center justify-between text-[11px] font-semibold text-slate-500">
-        <span>Graph preview</span>
-        <span>
-          min {min} · max {max}
-        </span>
-      </div>
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        className="h-40 w-full"
-        role="img"
-        aria-label={`Graph of the current idea from ${min} to ${max}`}
-      >
-        <defs>
-          <linearGradient id="lesson-graph-fill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#10b981" stopOpacity="0.28" />
-            <stop offset="100%" stopColor="#10b981" stopOpacity="0.02" />
-          </linearGradient>
-        </defs>
-
-        {[0, 1, 2, 3].map((lineIndex) => {
-          const y = padding + (lineIndex / 3) * (height - padding * 2)
-          return (
-            <line
-              key={lineIndex}
-              x1={padding}
-              y1={y}
-              x2={width - padding}
-              y2={y}
-              stroke="#e2e8f0"
-              strokeWidth="1"
-            />
-          )
-        })}
-
-        <line
-          x1={padding}
-          y1={height - padding}
-          x2={width - padding}
-          y2={height - padding}
-          stroke="#cbd5e1"
-          strokeWidth="1.5"
-        />
-        <line
-          x1={padding}
-          y1={padding}
-          x2={padding}
-          y2={height - padding}
-          stroke="#cbd5e1"
-          strokeWidth="1.5"
-        />
-
-        <polygon points={area} fill="url(#lesson-graph-fill)" />
-        <polyline
-          points={line}
-          fill="none"
-          stroke="#059669"
-          strokeWidth="3"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-
-        {points.map((point, index) => (
-          <circle
-            key={index}
-            cx={point.x}
-            cy={point.y}
-            r="4.5"
-            fill="#ffffff"
-            stroke="#059669"
-            strokeWidth="2.5"
-          />
-        ))}
-      </svg>
-    </div>
-  )
-}
-
-function WhiteboardElementView({ element }: { element: WhiteboardElement }) {
-  switch (element.type) {
-    case 'text':
-      return (
-        <p className="text-[15px] leading-relaxed text-slate-700">{element.content}</p>
-      )
-
-    case 'equation':
-      return (
-        <div className="rounded-2xl border border-slate-200 bg-white/90 px-5 py-6 text-center shadow-sm">
-          <p className="font-serif text-2xl italic tracking-tight text-slate-900 sm:text-3xl">
-            {element.content}
-          </p>
-        </div>
-      )
-
-    case 'graph':
-      return <GraphPreview data={element.data} />
-
-    case 'diagram':
-      return (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white/70 px-5 py-7 text-center">
-          <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100 text-slate-500">
-            <Shapes size={21} />
-          </span>
-          <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Diagram
-          </p>
-          <p className="mt-1 text-sm text-slate-700">{element.shape}</p>
-        </div>
-      )
-
-    default:
-      return null
-  }
-}
-
 export default function WhiteboardPanel({
   lesson,
   step,
+  highestStepSeen,
   evaluation,
   hint,
   checkpointPending,
@@ -196,10 +63,19 @@ export default function WhiteboardPanel({
   onGoToStep,
   onDiscuss,
 }: WhiteboardPanelProps) {
+  const [historyOpen, setHistoryOpen] = useState(false)
+
   const totalSteps = lesson.steps.length
   const isFirst = step.step === 1
   const isLast = step.step === totalSteps
   const progress = Math.round((step.step / totalSteps) * 100)
+
+  // History only lists steps the student has already reached. Showing every
+  // future title would spoil the lesson, and the footer dots can still jump
+  // forward for anyone who wants to.
+  const visitedSteps = lesson.steps.filter(
+    (lessonStep) => lessonStep.step <= highestStepSeen,
+  )
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white">
@@ -208,17 +84,106 @@ export default function WhiteboardPanel({
           <PencilRuler size={16} className="text-emerald-600" />
           Whiteboard
         </div>
+
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setHistoryOpen((open) => !open)}
+            aria-expanded={historyOpen}
+            aria-controls="whiteboard-step-history"
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition ${
+              historyOpen
+                ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+            }`}
+          >
+            <History size={14} />
+            <span className="hidden sm:inline">History</span>
+            <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] tabular-nums text-slate-600">
+              {visitedSteps.length}
+            </span>
+          </button>
+
           <span
             className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${modeAccent[lesson.mode]}`}
           >
             {modeNames[lesson.mode]}
           </span>
-          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
+          <span className="hidden rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-slate-600 sm:inline">
             {difficultyLabels[lesson.difficulty]}
           </span>
         </div>
       </div>
+
+      {historyOpen && (
+        <div
+          id="whiteboard-step-history"
+          className="shrink-0 border-b border-slate-200 bg-slate-50/80"
+        >
+          <div className="mx-auto max-w-3xl px-5 py-3 sm:px-8">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">
+                Step history
+              </p>
+              <p className="text-[10px] font-semibold text-slate-400">
+                {visitedSteps.length} of {totalSteps} visited
+              </p>
+            </div>
+
+            <ol className="mt-2 flex max-h-40 flex-col gap-1 overflow-y-auto pr-1">
+              {visitedSteps.map((historyStep) => {
+                const isCurrent = historyStep.step === step.step
+
+                return (
+                  <li key={historyStep.step}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onGoToStep(historyStep.step)
+                        setHistoryOpen(false)
+                      }}
+                      aria-current={isCurrent ? 'step' : undefined}
+                      className={`flex w-full items-center gap-2.5 rounded-xl border px-2.5 py-1.5 text-left transition ${
+                        isCurrent
+                          ? 'border-emerald-200 bg-white text-slate-900 shadow-sm'
+                          : 'border-transparent text-slate-600 hover:border-slate-200 hover:bg-white'
+                      }`}
+                    >
+                      <span
+                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
+                          isCurrent
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-slate-200 text-slate-600'
+                        }`}
+                      >
+                        {historyStep.step}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-xs font-semibold sm:text-sm">
+                        {historyStep.title}
+                      </span>
+                      <span
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide ${
+                          isCurrent
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-slate-100 text-slate-500'
+                        }`}
+                      >
+                        {isCurrent ? 'Current' : 'Visited'}
+                      </span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ol>
+
+            {visitedSteps.length < totalSteps && (
+              <p className="mt-2 text-[11px] text-slate-400">
+                New steps appear here as you move forward.
+              </p>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className="grid-paper min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[#fcfdfb]">
         <div className="mx-auto max-w-3xl px-5 py-8 sm:px-8 sm:py-10">
@@ -237,10 +202,8 @@ export default function WhiteboardPanel({
             {step.explanation}
           </p>
 
-          <div className="mt-7 space-y-4">
-            {step.elements.map((element, index) => (
-              <WhiteboardElementView key={`${element.type}-${index}`} element={element} />
-            ))}
+          <div className="mt-7">
+            <Whiteboard elements={step.elements} />
           </div>
 
           {step.checkpointQuestion ? (

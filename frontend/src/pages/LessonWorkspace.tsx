@@ -56,6 +56,9 @@ export default function LessonWorkspace() {
   const [unread, setUnread] = useState(false)
   const [pending, setPending] = useState(false)
   const [focusKey, setFocusKey] = useState(0)
+  // Highest step reached in this visit. The history drawer uses it so that
+  // going backwards does not make later steps look unvisited.
+  const [highestStepSeen, setHighestStepSeen] = useState(1)
 
   // Phase 5 checkpoint state. Feedback always belongs to one step, so every
   // navigation clears it instead of letting it appear under the wrong idea.
@@ -86,6 +89,7 @@ export default function LessonWorkspace() {
     setHint(null)
     setCheckpointPending(null)
     setCheckpointError(null)
+    setHighestStepSeen(1)
     checkpointRequestRef.current += 1
 
     loadLesson(lessonId)
@@ -98,6 +102,7 @@ export default function LessonWorkspace() {
 
         lessonRef.current = loaded
         setLesson(loaded)
+        setHighestStepSeen(loaded.currentStep)
         setStatus('ready')
       })
       .catch((error) => {
@@ -127,6 +132,7 @@ export default function LessonWorkspace() {
 
     const next: LessonDetail = { ...current, currentStep: stepNumber }
     applyLesson(next)
+    setHighestStepSeen((highest) => Math.max(highest, stepNumber))
 
     // Checkpoint feedback and hints are per step.
     setEvaluation(null)
@@ -574,6 +580,7 @@ export default function LessonWorkspace() {
           <WhiteboardPanel
             lesson={lesson}
             step={step}
+            highestStepSeen={highestStepSeen}
             evaluation={evaluation}
             hint={hint}
             checkpointPending={checkpointPending}
