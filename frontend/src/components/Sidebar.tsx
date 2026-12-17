@@ -1,4 +1,5 @@
 import {
+  Download,
   FileText,
   Flame,
   GraduationCap,
@@ -14,6 +15,7 @@ import {
 import { useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { useAuth } from '../context/useAuth'
+import { useInstallPrompt } from '../hooks/useInstallPrompt'
 
 interface SidebarProps {
   open: boolean
@@ -31,6 +33,7 @@ const navigation = [
 
 export default function Sidebar({ open, onClose }: SidebarProps) {
   const { user, isDemo, displayName, avatarInitial, signOut } = useAuth()
+  const { canInstall, promptInstall } = useInstallPrompt()
   const [signingOut, setSigningOut] = useState(false)
 
   // Signed-out visitors can still browse the public home page.
@@ -60,7 +63,7 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-72 transform flex-col overflow-y-auto bg-slate-950 transition-transform duration-300 ease-out lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-72 transform flex-col overflow-y-auto bg-slate-950 pb-safe pl-safe pt-safe transition-transform duration-300 ease-out lg:translate-x-0 ${
           open ? 'translate-x-0' : '-translate-x-full'
         }`}
         aria-label="Sidebar"
@@ -99,6 +102,17 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
           <Plus size={16} strokeWidth={2.5} />
           New lesson
         </Link>
+
+        {canInstall && (
+          <button
+            type="button"
+            onClick={() => void promptInstall()}
+            className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-4 py-2.5 text-sm font-semibold text-emerald-300 transition hover:bg-emerald-400/20"
+          >
+            <Download size={16} />
+            Install app
+          </button>
+        )}
       </div>
 
       <nav className="mt-6 space-y-1 px-3" aria-label="Primary">

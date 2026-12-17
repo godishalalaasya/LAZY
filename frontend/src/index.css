@@ -34,10 +34,12 @@
 @layer base {
   html {
     scroll-behavior: smooth;
+    /* Stop iOS from silently enlarging text in landscape. */
+    -webkit-text-size-adjust: 100%;
   }
 
   body {
-    @apply min-h-screen bg-canvas font-sans text-slate-800 antialiased;
+    @apply min-h-dvh bg-canvas font-sans text-slate-800 antialiased;
   }
 
   button,
@@ -47,6 +49,38 @@
 
   ::selection {
     @apply bg-emerald-200 text-emerald-950;
+  }
+}
+
+/*
+ * Mobile polish: iOS Safari zooms the whole page when a focused form field has
+ * a font size below 16px. Tailwind's `text-sm` is 14px, so on small screens we
+ * bump form controls to 16px while keeping the compact look on larger screens.
+ */
+@media (max-width: 640px) {
+  input:not([type='checkbox']):not([type='radio']),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
+/* Keep the app usable under phone notches, rounded corners and gesture bars. */
+@layer utilities {
+  .pt-safe {
+    padding-top: env(safe-area-inset-top);
+  }
+
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .pl-safe {
+    padding-left: env(safe-area-inset-left);
+  }
+
+  .pr-safe {
+    padding-right: env(safe-area-inset-right);
   }
 }
 

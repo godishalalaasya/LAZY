@@ -20,7 +20,7 @@ export default function Navbar({ onMenuClick }: NavbarProps) {
   const title = pageTitles[pathname] ?? 'Study.AI'
 
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-canvas/85 backdrop-blur-xl">
+    <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-canvas/85 pt-safe backdrop-blur-xl">
       <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:h-20 lg:px-10">
         <button
           type="button"

@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../context/useAuth'
 import ChatPanel from '../components/lesson/ChatPanel'
+import OfflineBanner from '../components/OfflineBanner'
 import WhiteboardPanel from '../components/lesson/WhiteboardPanel'
 import type { CheckpointAction } from '../components/lesson/CheckpointCard'
 import { useTutorVoice } from '../hooks/useTutorVoice'
@@ -515,7 +516,7 @@ export default function LessonWorkspace() {
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-canvas">
-      <header className="shrink-0 border-b border-slate-200 bg-white">
+      <header className="shrink-0 border-b border-slate-200 bg-white pt-safe pl-safe pr-safe">
         <div className="flex h-16 items-center gap-3 px-4 sm:px-6">
           <Link
             to="/dashboard"
@@ -590,6 +591,8 @@ export default function LessonWorkspace() {
           />
         </div>
       </header>
+
+      <OfflineBanner />
 
       {saveError && (
         <div

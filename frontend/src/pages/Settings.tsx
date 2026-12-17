@@ -1,12 +1,15 @@
 import {
   AlertCircle,
   Check,
+  Download,
   Lightbulb,
   LoaderCircle,
   LockKeyhole,
   LogOut,
   Mail,
   Settings2,
+  Share,
+  Smartphone,
   UserRound,
   Volume2,
   type LucideIcon,
@@ -14,6 +17,7 @@ import {
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/useAuth'
+import { useInstallPrompt } from '../hooks/useInstallPrompt'
 
 interface ToggleProps {
   enabled: boolean
@@ -73,6 +77,7 @@ function PreferenceRow({
 
 export default function Settings() {
   const { user, profile, isDemo, displayName, updateProfile, signOut } = useAuth()
+  const { canInstall, isInstalled, isIos, promptInstall } = useInstallPrompt()
 
   const [username, setUsername] = useState(displayName)
   const [voiceReplies, setVoiceReplies] = useState(
@@ -297,6 +302,61 @@ export default function Settings() {
                 setSaved(false)
               }}
             />
+          </div>
+        </section>
+
+        {/* Install the PWA / home-screen app */}
+        <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-100 text-sky-700">
+              <Smartphone size={20} />
+            </span>
+            <div>
+              <h3 className="font-display text-lg font-bold text-slate-900">
+                Install the app
+              </h3>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Open Study.AI full screen from your home screen or desktop.
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-5">
+            {isInstalled ? (
+              <p className="flex items-center gap-2 text-sm font-medium text-emerald-800">
+                <Check size={16} strokeWidth={3} />
+                Study.AI is installed on this device.
+              </p>
+            ) : canInstall ? (
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => void promptInstall()}
+                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-500"
+                >
+                  <Download size={15} />
+                  Install Study.AI
+                </button>
+                <p className="text-xs leading-relaxed text-slate-500">
+                  Adds an icon to your home screen or desktop. The app shell then
+                  opens offline; AI features still need a connection.
+                </p>
+              </div>
+            ) : isIos ? (
+              <p className="flex items-start gap-2 text-sm leading-relaxed text-slate-600">
+                <Share size={16} className="mt-0.5 shrink-0 text-slate-400" />
+                <span>
+                  On iPhone or iPad, tap the <strong>Share</strong> button in Safari,
+                  then choose <strong>Add to Home Screen</strong>.
+                </span>
+              </p>
+            ) : (
+              <p className="text-sm leading-relaxed text-slate-600">
+                Open your browser menu (⋮ or ⋯) and choose{' '}
+                <strong>Install app</strong> or <strong>Add to Home Screen</strong>.
+                On Android, you can also install the APK from the GitHub release.
+              </p>
+            )}
           </div>
         </section>
 

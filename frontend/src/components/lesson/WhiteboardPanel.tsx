@@ -237,7 +237,7 @@ export default function WhiteboardPanel({
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-3 sm:px-6">
+      <div className="flex shrink-0 items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:px-6">
         <button
           type="button"
           onClick={onPrevious}

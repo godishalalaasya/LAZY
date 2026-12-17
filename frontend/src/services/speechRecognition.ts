@@ -93,6 +93,105 @@ export function isSpeechRecognitionSupported(): boolean {
   return getSpeechRecognitionConstructor() !== null
 }
 
+/**
+ * Microphone permission helpers.
+ *
+ * Browsers that support `navigator.permissions.query({ name: 'microphone' })`
+ * can tell us whether the student has already allowed the mic, will be asked,
+ * or has blocked it. Firefox/Safari do not expose the microphone permission
+ * there, so they report `'unsupported'` and the UI falls back to letting the
+ * speech recognizer itself ask for access.
+ */
+export type MicrophonePermissionState =
+  | 'granted'
+  | 'prompt'
+  | 'denied'
+  | 'unsupported'
+
+/** Result of explicitly asking for microphone access with getUserMedia. */
+export type MicrophoneRequestResult =
+  | 'granted'
+  | 'denied'
+  | 'no-device'
+  | 'unsupported'
+
+function normalizePermissionState(state: PermissionState): MicrophonePermissionState {
+  if (state === 'granted' || state === 'denied') return state
+  return 'prompt'
+}
+
+/**
+ * Watch the microphone permission. Calls `onChange` immediately with the
+ * current state (or `'unsupported'`) and again whenever the student changes it
+ * in the browser's site settings. Returns an unsubscribe function.
+ */
+export function watchMicrophonePermission(
+  onChange: (state: MicrophonePermissionState) => void,
+): () => void {
+  if (typeof navigator === 'undefined' || !navigator.permissions?.query) {
+    onChange('unsupported')
+    return () => {}
+  }
+
+  let cancelled = false
+  let status: PermissionStatus | null = null
+
+  const handleChange = () => {
+    if (status) onChange(normalizePermissionState(status.state))
+  }
+
+  navigator.permissions
+    // TypeScript's PermissionName union omits 'microphone' in some versions,
+    // but browsers that support it accept this exact descriptor.
+    .query({ name: 'microphone' as PermissionName })
+    .then((result) => {
+      if (cancelled) return
+      status = result
+      handleChange()
+      result.addEventListener('change', handleChange)
+    })
+    .catch(() => {
+      if (!cancelled) onChange('unsupported')
+    })
+
+  return () => {
+    cancelled = true
+    status?.removeEventListener('change', handleChange)
+  }
+}
+
+/**
+ * Ask the browser for microphone access with a short audio-only capture.
+ *
+ * This gives a clear "blocked" or "no microphone" answer before the speech
+ * recognizer starts. The temporary stream is stopped immediately so the mic is
+ * not held open while the student reads the prompt.
+ */
+export async function requestMicrophonePermission(): Promise<MicrophoneRequestResult> {
+  if (
+    typeof navigator === 'undefined' ||
+    !navigator.mediaDevices?.getUserMedia
+  ) {
+    return 'unsupported'
+  }
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    stream.getTracks().forEach((track) => track.stop())
+    return 'granted'
+  } catch (error) {
+    if (error instanceof DOMException) {
+      if (error.name === 'NotAllowedError' || error.name === 'SecurityError') {
+        return 'denied'
+      }
+      if (error.name === 'NotFoundError' || error.name === 'DevicesNotFoundError') {
+        return 'no-device'
+      }
+    }
+    return 'denied'
+  }
+}
+
 /** Turn browser error codes into something a student can act on. */
 function describeRecognitionError(code: string): string {
   switch (code) {

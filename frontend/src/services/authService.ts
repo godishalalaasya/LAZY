@@ -72,8 +72,9 @@ export async function signUpWithPassword(
     options: {
       // The database trigger reads this to fill in profiles.username.
       data: { username },
-      // Where the confirmation link should return to.
-      emailRedirectTo: `${window.location.origin}/login`,
+      // Where the confirmation link should return to. BASE_URL includes the
+      // deploy sub-path (for example `/LAZY/`) or `/` at the domain root.
+      emailRedirectTo: `${window.location.origin}${import.meta.env.BASE_URL}login`,
     },
   })
 

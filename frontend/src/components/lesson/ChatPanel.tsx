@@ -264,7 +264,7 @@ export default function ChatPanel({
             event.preventDefault()
             submit(draft)
           }}
-          className="p-3"
+          className="p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
         >
           <div className="flex items-end gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-2 transition focus-within:border-emerald-400 focus-within:bg-white focus-within:ring-2 focus-within:ring-emerald-100">
             <textarea

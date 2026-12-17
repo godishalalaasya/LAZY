@@ -1,5 +1,6 @@
 import {
   AlertCircle,
+  LoaderCircle,
   Mic,
   MicOff,
   Square,
@@ -16,6 +17,9 @@ import {
 import {
   createSpeechRecognizer,
   isSpeechRecognitionSupported,
+  requestMicrophonePermission,
+  watchMicrophonePermission,
+  type MicrophonePermissionState,
   type SpeechRecognizer,
 } from '../../services/speechRecognition'
 
@@ -53,11 +57,20 @@ export default function VoiceControls({
   const [listening, setListening] = useState(false)
   const [interim, setInterim] = useState('')
   const [error, setError] = useState<string | null>(null)
+  // 'unsupported' until the Permissions API replies (or for browsers without
+  // microphone permission queries, where Hold to talk works as before).
+  const [micPermission, setMicPermission] =
+    useState<MicrophonePermissionState>('unsupported')
+  const [requestingMic, setRequestingMic] = useState(false)
+  const [micNotice, setMicNotice] = useState<string | null>(null)
 
   const recognizerRef = useRef<SpeechRecognizer | null>(null)
   // State updates are async; this guards against a pointer down and key down
   // (or a very fast double click) starting two recognizers.
   const listeningRef = useRef(false)
+
+  // Keep the UI in sync with browser microphone permission changes.
+  useEffect(() => watchMicrophonePermission(setMicPermission), [])
 
   // Abandon any recording when the lesson page unmounts.
   useEffect(() => {
@@ -80,12 +93,20 @@ export default function VoiceControls({
     // Speak and listen at the same time and the microphone hears the tutor.
     onStopSpeaking()
     setError(null)
+    setMicNotice(null)
     setInterim('')
 
     const recognizer = createSpeechRecognizer({
       onTranscript: (text) => onTranscript(text),
       onInterim: (text) => setInterim(text),
-      onError: (message) => setError(message),
+      onError: (message) => {
+        // If the browser blocks the microphone, switch to the blocked state
+        // straight away (the Permissions API may not exist in every browser).
+        if (message.startsWith('Microphone access was blocked')) {
+          setMicPermission('denied')
+        }
+        setError(message)
+      },
       onListeningChange: (next) => {
         listeningRef.current = next
         setListening(next)
@@ -110,6 +131,46 @@ export default function VoiceControls({
 
   const stopListening = () => {
     recognizerRef.current?.stop()
+  }
+
+  /**
+   * Ask for microphone access with a normal tap before showing Hold to talk.
+   * This avoids a confusing "hold while the browser shows a permission dialog"
+   * moment on Android and desktop Chrome.
+   */
+  const enableMicrophone = async () => {
+    if (requestingMic) return
+    setRequestingMic(true)
+    setError(null)
+    setMicNotice(null)
+
+    const result = await requestMicrophonePermission()
+    setRequestingMic(false)
+
+    if (result === 'granted') {
+      setMicPermission('granted')
+      setMicNotice('Microphone is ready. Hold the button and speak.')
+      return
+    }
+
+    if (result === 'no-device') {
+      setError(
+        'No microphone was found. Check that one is connected, or type your message instead.',
+      )
+      return
+    }
+
+    if (result === 'unsupported') {
+      // The browser cannot pre-request access (for example Safari). Fall back
+      // to the normal Hold to talk button and let the recognizer ask itself.
+      setMicPermission('unsupported')
+      return
+    }
+
+    setMicPermission('denied')
+    setError(
+      'Microphone access was blocked. Allow the microphone in your browser or Android settings, then try again.',
+    )
   }
 
   const handlePointerDown = (event: PointerEvent<HTMLButtonElement>) => {
@@ -157,44 +218,65 @@ export default function VoiceControls({
     <div className="border-b border-slate-100 bg-slate-50/70 px-3 py-2.5">
       <div className="flex flex-wrap items-center gap-1.5">
         {recognitionSupported ? (
-          <button
-            type="button"
-            disabled={disabled}
-            aria-pressed={listening}
-            aria-label={
-              listening
-                ? 'Listening. Release to send your question.'
-                : 'Hold to talk. Release to send your question.'
-            }
-            title={
-              disabled
-                ? 'Wait for the tutor to finish replying'
-                : 'Hold to talk, release to send'
-            }
-            onPointerDown={handlePointerDown}
-            onPointerUp={handlePointerUp}
-            onPointerCancel={stopListening}
-            onPointerLeave={(event) => {
-              // If the pointer leaves while held (and capture is unavailable,
-              // as in some older browsers), finish the recording cleanly.
-              if (event.buttons > 0) stopListening()
-            }}
-            onKeyDown={handleKeyDown}
-            onKeyUp={handleKeyUp}
-            onBlur={stopListening}
-            className={`inline-flex select-none items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${
-              listening
-                ? 'bg-rose-600 text-white shadow-sm shadow-rose-600/20'
-                : 'border border-slate-200 bg-white text-slate-700 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800'
-            }`}
-          >
-            {listening ? (
-              <Mic size={13} className="animate-pulse" />
-            ) : (
-              <Mic size={13} />
-            )}
-            {listening ? 'Release to send' : 'Hold to talk'}
-          </button>
+          micPermission === 'denied' ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3 py-1.5 text-[11px] font-semibold text-rose-700">
+              <MicOff size={13} />
+              Microphone blocked
+            </span>
+          ) : micPermission === 'prompt' ? (
+            <button
+              type="button"
+              onClick={() => void enableMicrophone()}
+              disabled={requestingMic}
+              className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-[11px] font-semibold text-emerald-800 transition hover:bg-emerald-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {requestingMic ? (
+                <LoaderCircle size={13} className="animate-spin" />
+              ) : (
+                <Mic size={13} />
+              )}
+              {requestingMic ? 'Asking…' : 'Enable microphone'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={disabled}
+              aria-pressed={listening}
+              aria-label={
+                listening
+                  ? 'Listening. Release to send your question.'
+                  : 'Hold to talk. Release to send your question.'
+              }
+              title={
+                disabled
+                  ? 'Wait for the tutor to finish replying'
+                  : 'Hold to talk, release to send'
+              }
+              onPointerDown={handlePointerDown}
+              onPointerUp={handlePointerUp}
+              onPointerCancel={stopListening}
+              onPointerLeave={(event) => {
+                // If the pointer leaves while held (and capture is unavailable,
+                // as in some older browsers), finish the recording cleanly.
+                if (event.buttons > 0) stopListening()
+              }}
+              onKeyDown={handleKeyDown}
+              onKeyUp={handleKeyUp}
+              onBlur={stopListening}
+              className={`inline-flex select-none items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${
+                listening
+                  ? 'bg-rose-600 text-white shadow-sm shadow-rose-600/20'
+                  : 'border border-slate-200 bg-white text-slate-700 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800'
+              }`}
+            >
+              {listening ? (
+                <Mic size={13} className="animate-pulse" />
+              ) : (
+                <Mic size={13} />
+              )}
+              {listening ? 'Release to send' : 'Hold to talk'}
+            </button>
+          )
         ) : (
           <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-400">
             <MicOff size={13} />
@@ -249,6 +331,26 @@ export default function VoiceControls({
         >
           <AlertCircle size={12} className="mt-0.5 shrink-0" />
           {error}
+        </p>
+      ) : micNotice ? (
+        <p
+          role="status"
+          className="mt-2 flex items-start gap-1.5 text-[11px] leading-relaxed text-emerald-700"
+        >
+          <Mic size={12} className="mt-0.5 shrink-0" />
+          {micNotice}
+        </p>
+      ) : recognitionSupported && micPermission === 'denied' ? (
+        <p className="mt-2 flex items-start gap-1.5 text-[11px] leading-relaxed text-rose-700">
+          <AlertCircle size={12} className="mt-0.5 shrink-0" />
+          Microphone access is blocked. Tap the site/lock icon in the address bar (or
+          Android Settings → Apps → Study.AI → Permissions), allow the microphone
+          and reload. You can still type below.
+        </p>
+      ) : recognitionSupported && micPermission === 'prompt' ? (
+        <p className="mt-2 text-[10px] leading-relaxed text-slate-400">
+          Tap Enable microphone to allow voice input, or type your question below at
+          any time.
         </p>
       ) : (
         <p className="mt-2 text-[10px] leading-relaxed text-slate-400">

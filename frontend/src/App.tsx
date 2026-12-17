@@ -3,6 +3,7 @@ import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import Layout from './components/Layout'
 import ProtectedRoute from './components/ProtectedRoute'
+import PwaUpdatePrompt from './components/PwaUpdatePrompt'
 import AuthPage from './pages/Auth'
 import Dashboard from './pages/Dashboard'
 import Documents from './pages/Documents'
@@ -28,9 +29,16 @@ function WorkspaceLoading() {
   )
 }
 
+/**
+ * Vite's BASE_URL is `/` locally and on Android/Vercel, or `/LAZY/` on GitHub
+ * Pages. React Router wants a basename without a trailing slash (`/LAZY`).
+ */
+const routerBasename = import.meta.env.BASE_URL.replace(/\/+$/, '') || '/'
+
 export default function App() {
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={routerBasename}>
+      <PwaUpdatePrompt />
       <Routes>
         {/* Public pages */}
         <Route path="login" element={<AuthPage key="login" mode="signin" />} />
