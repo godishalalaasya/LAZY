@@ -37,16 +37,10 @@ jobs:
         uses: android-actions/setup-android@v3
 
       - name: Install the Android platform used by Capacitor
+        # Capacitor 9.2 compiles against API 37 (compileSdkVersion = 37).
         run: |
-          sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager "platform-tools" "platforms;android-37"
-          # Install the newest 36.x/37.x build-tools offered by the SDK repo.
-          BUILD_TOOLS=$(sdkmanager --list 2>/dev/null \
-            | grep -oE 'build-tools;3[67]\.[0-9]+(\.[0-9]+)?' \
-            | sort -V | tail -1 | cut -d';' -f2)
-          if [ -n "$BUILD_TOOLS" ]; then
-            sdkmanager "build-tools;$BUILD_TOOLS"
-          fi
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
 
       - name: Install frontend dependencies
         working-directory: frontend
