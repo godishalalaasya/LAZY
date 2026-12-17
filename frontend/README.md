@@ -4,13 +4,18 @@ React + TypeScript + Vite client for Study.AI.
 
 ## Status
 
-Phases 1–9 are complete: app shell, lesson workspace, Supabase accounts and
+All 12 phases are complete: app shell, lesson workspace, Supabase accounts and
 persistence, Gemini lesson planning/tutor/hints/answer checks, the real
 whiteboard (KaTeX equations, Recharts graphs, SVG diagrams and step history),
 a document library with browser-side PDF extraction, OCR, page-aware chunks
 and tutor answers with page references, a browser voice tutor with
-push-to-talk and spoken replies, and Exam Prep with revision plans, quizzes
-and per-topic mastery tracking.
+push-to-talk and spoken replies, Exam Prep with revision plans, quizzes and
+per-topic mastery tracking, an installable offline PWA, a Capacitor Android
+project, and hardening (error boundary, security review, Vitest suite and CI).
+
+Live website: <https://godishalalaasya.github.io/LAZY/> (built at `/LAZY/`
+with `VITE_BASE_PATH=/LAZY/`; runs in demo mode unless `VITE_SUPABASE_URL` and
+`VITE_SUPABASE_ANON_KEY` repository variables are set).
 
 ## Run locally
 
@@ -137,9 +142,68 @@ and `lib/demoExamStore.ts`, which keeps quizzes, attempts and mastery in
 `sessionStorage`. It is clearly labelled so it is not mistaken for an AI reading
 of the student's PDF.
 
-## Build
+## PWA, offline and install
+
+`vite-plugin-pwa` generates `manifest.webmanifest` and a Workbox service worker
+that precaches the app shell (HTML, JS, CSS, icons and the web manifest). The
+app opens offline after the first visit; pages that call Supabase or Gemini
+still need a connection, and the offline banner explains when the device is
+offline. Google Fonts are cached at runtime.
+
+- **Update prompt:** `PwaUpdatePrompt` listens for a waiting service worker and
+  offers a Refresh button instead of silently swapping versions mid-lesson.
+- **Install:** the sidebar and Settings page show an Install app button when the
+  browser fires `beforeinstallprompt` (Chrome/Edge/Android). iOS gets a Share →
+  Add to Home Screen hint. Once installed, the browser's install prompt is no
+  longer shown and the app reports it is installed.
+- **Icons:** `npm run generate-icons` renders the web icons in `public/icons/`
+  and the Android source images in `assets/` with `sharp`. Then
+  `npx capacitor-assets generate --android` fills in the native launcher and
+  splash resources. Both commands are run manually after changing the drawing.
+- **Deep links on GitHub Pages:** the build copies `index.html` to `404.html`
+  and the service worker uses an `index.html` navigation fallback, so opening
+  `/LAZY/dashboard` directly works. React Router reads its basename from
+  `import.meta.env.BASE_URL`.
+- **Microphone permission:** `VoiceControls` checks `navigator.permissions`
+  where available, shows an explicit Enable microphone button for the `prompt`
+  state (users often expect a tap before the browser dialog), explains how to
+  unblock when permission is `denied`, and announces when the microphone is
+  ready.
+- **Mobile polish:** safe-area padding utilities for notched devices, `min-h-dvh`
+  layouts, 16px form controls on small screens (prevents iOS zoom on focus) and
+  safe-area padding in the lesson workspace footer.
+
+## Android app (Capacitor)
+
+`capacitor.config.ts` wraps the same `dist/` build with app id `com.studyai.app`.
+The native project lives in `android/`. `AndroidManifest.xml` declares
+`INTERNET`, `ACCESS_NETWORK_STATE` and an optional `RECORD_AUDIO` permission.
+
+- Voice input falls back to typing in the Android WebView because WebView does
+  not provide the browser Web Speech recognition API; spoken replies work where
+  the WebView supports speech synthesis. Everything else works the same as the
+  PWA.
+- **Build locally:** install Java 21 and the Android SDK, then run
+  `npm run build`, `npx cap sync android`, and
+  `cd android && ./gradlew assembleDebug`. The APK is written to
+  `android/app/build/outputs/apk/debug/app-debug.apk`.
+- **Build in the cloud:** pushing a tag like `v1.0.0` runs
+  `.github/workflows/android-release.yml`, which builds the debug APK and
+  attaches it to the GitHub Release. Manual runs keep it as a workflow artifact.
+  The debug APK is fine for testing on a phone (allow "install unknown apps"),
+  but a private release keystore is required before publishing to the Play
+  Store.
+
+## Build and test
 
 ```bash
-npm run build
-npm run lint
+npm run build       # TypeScript check + production build + service worker
+npm run lint        # oxlint
+npm test            # Vitest: schemas, whiteboard parsing, quiz grading, text chunker
+npm run generate-icons
 ```
+
+The tests are plain Node tests (no browser DOM needed) and live next to the
+code in `src/lib/__tests__/` and `src/utils/__tests__/`. `ErrorBoundary` wraps
+the whole app in `main.tsx` so a render error shows a friendly retry screen
+instead of a blank page. The security review is in [`../docs/SECURITY.md`](../docs/SECURITY.md).

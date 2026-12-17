@@ -13,6 +13,9 @@ Step-by-step lessons · Visual whiteboard · Voice conversations · Learns from 
 ![Gemini](https://img.shields.io/badge/Gemini_API-4285F4?logo=google&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-Android_ready-5A0FC8?logo=pwa&logoColor=white)
 
+**▶ Open the live web app:** <https://godishalalaasya.github.io/LAZY/>  
+**📱 Download the Android APK:** [Releases](https://github.com/godishalalaasya/LAZY/releases) (`app-debug.apk`)
+
 </div>
 
 ---
@@ -46,7 +49,9 @@ One codebase runs as a **website**, an **installable app (PWA)** and an **Androi
 
 ## Project status
 
-The app is being built in 12 phases. Phases 1–9 are complete and the app runs today in either **demo mode** (no setup) or with a real Supabase + Gemini backend.
+All 12 phases are complete. The app runs as a website, an installable PWA and an Android app, either in **demo mode** (no setup) or with a real Supabase + Gemini backend.
+
+> **Try it now:** the [live GitHub Pages site](https://godishalalaasya.github.io/LAZY/) runs in demo mode unless the repository's `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` Actions variables are set. Demo-mode lessons, documents and quizzes are kept in `sessionStorage` for the current tab. The [v1.0.0 release](https://github.com/godishalalaasya/LAZY/releases) includes `app-debug.apk` for Android.
 
 | Phase | What it adds | Status |
 | --- | --- | --- |
@@ -59,12 +64,12 @@ The app is being built in 12 phases. Phases 1–9 are complete and the app runs 
 | 7 | PDF/photo upload, OCR, page chunks and document-aware answers | ✅ Complete |
 | 8 | Voice tutor: push-to-talk, spoken replies and interruption | ✅ Complete |
 | 9 | Exam Prep: topics, revision plan, practice quizzes and mastery tracking | ✅ Complete |
-| 10 | Installable PWA | ⏳ Next |
-| 11 | Android build with Capacitor | Planned |
-| 12 | Security review, tests and performance polish | Planned |
+| 10 | Installable PWA: manifest, icons, offline app shell, install prompt, mobile polish, microphone permission flow | ✅ Complete |
+| 11 | Android app with Capacitor, permissions, launcher icons and CI APK builds | ✅ Complete |
+| 12 | Security review, error boundary, Vitest suite and CI | ✅ Complete |
 
-The feature descriptions below show the target product. Anything not yet marked
-complete in the table above arrives in its phase.
+The feature descriptions below describe the completed product. Security notes
+and accepted trade-offs are in [`docs/SECURITY.md`](./docs/SECURITY.md).
 
 ---
 
@@ -178,8 +183,8 @@ that is stored.
 | Maths and graphs | KaTeX, Recharts |
 | Whiteboard | SVG + React |
 | Voice | Web Speech API |
-| Mobile | PWA, then Capacitor for Android |
-| Hosting | Vercel |
+| Mobile | Installable PWA + Capacitor Android wrapper |
+| Hosting | GitHub Pages (frontend), GitHub Actions (APK builds) |
 
 ---
 
@@ -254,17 +259,17 @@ Add push-to-talk speech recognition, spoken tutor replies, a per-lesson voice to
 Extract topics from a document, build a revision plan, generate a multiple-choice quiz, grade it on the server and track mastery per topic.
 **Result:** a complete exam prep flow and a progress page, plus demo-mode fallbacks.
 
-### Phase 10: Installable web app
-Add the manifest, icons, offline app shell, mobile layouts and microphone permission handling.
-**Result:** an installable PWA.
+### Phase 10: Installable web app ✅
+Add the manifest, generated icons, an offline app shell with update prompt, install buttons, notched-phone safe-area polish and an explicit microphone permission flow.
+**Result:** an installable PWA published at <https://godishalalaasya.github.io/LAZY/>.
 
-### Phase 11: Android app
-Wrap the PWA with Capacitor, set up permissions and generate a test APK.
-**Result:** an Android build.
+### Phase 11: Android app ✅
+Wrap the same build with Capacitor, add Android permissions and generated launcher/splash icons, and build the debug APK automatically in GitHub Actions.
+**Result:** an Android build attached to each version release.
 
-### Phase 12: Polish and release
-Fix bugs, review security, test AI response quality, improve performance and finish the documentation.
-**Result:** a release-ready project.
+### Phase 12: Hardening and release ✅
+Review RLS, secrets and input validation, add an app error boundary, write Vitest tests for the Zod schemas and text chunker, and add CI checks for lint, tests and build.
+**Result:** a tested, documented v1.0.0 release.
 
 ---
 
@@ -404,18 +409,60 @@ stored in `quizzes`, each attempt in `quiz_attempts`, and mastery in
 `learning_progress`. If the quiz is generated but saving the progress fails, the
 results screen keeps your score and offers a retry button.
 
-### Build for Android
+### 9. Install as an app (PWA)
+
+The production build includes a web manifest and service worker. After the
+first visit the app shell opens offline and shows an offline banner; lessons and
+AI replies still need a connection.
+
+- **Android Chrome/Edge:** open the site, tap the **Install app** button in the
+  sidebar or Settings (or the browser's menu → Install app).
+- **iPhone/iPad Safari:** Share → Add to Home Screen.
+- **Desktop Chrome/Edge:** install icon in the address bar, or Settings → Install the app.
+
+To verify locally, run `npm run build` and `npm run preview` in `frontend/`, then
+open the preview URL, install, and switch DevTools → Network → Offline.
+
+### 10. Android APK
+
+The ready-made debug APK is attached to the [latest release](https://github.com/godishalalaasya/LAZY/releases).
+On the phone, open the APK link, allow "install unknown apps" for the browser
+when prompted, and install. The debug APK is for testing and sideloading.
+
+To build it yourself (requires Java 21 and the Android SDK):
 
 ```bash
-npm install @capacitor/core @capacitor/cli @capacitor/android
-npx cap init
+cd frontend
+npm install
 npm run build
-npx cap add android
-npx cap sync
-npx cap open android
+npx cap sync android
+cd android
+./gradlew assembleDebug
 ```
 
-Requires Android Studio and the Android SDK.
+The APK is written to `frontend/android/app/build/outputs/apk/debug/app-debug.apk`.
+Without a local Android SDK, push a version tag such as `v1.0.0` and the
+`Android APK` GitHub Actions workflow builds it on `ubuntu-latest` and attaches
+it to the release. `RECORD_AUDIO` is declared as an optional permission; voice
+input falls back to typing in the Android WebView because WebView does not
+expose the browser Web Speech recognition API.
+
+### 11. Tests and CI
+
+```bash
+cd frontend
+npm run lint      # oxlint
+npm test          # Vitest (68 tests)
+npm run build     # TypeScript + production build + service worker
+```
+
+GitHub Actions runs the same checks on every push (`.github/workflows/ci.yml`),
+deploys the GitHub Pages site from `main` (`.github/workflows/deploy-pages.yml`)
+and builds the APK for version tags (`.github/workflows/android-release.yml`).
+To enable real accounts on the live site, add repository variables
+`VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` under
+**Settings → Secrets and variables → Actions → Variables**; never add the Gemini
+key there because it belongs in Supabase secrets.
 
 ---
 
@@ -441,12 +488,18 @@ study-ai/
 │       ├── utils/         pdfExtractor, imageOCR, textChunker
 │       ├── types/         lesson, document, exam, profile and database row types
 │       └── App.tsx
+│   ├── android/           Capacitor native Android project
+│   ├── capacitor.config.ts
+│   ├── scripts/           generate-icons.mjs (PWA + Android source icons)
+│   └── public/icons/      Generated PWA icons
 ├── supabase/
 │   ├── migrations/        Database schema, storage policies and indexes
 │   ├── functions/         Shared helpers + generate-lesson, send-message,
 │   │                      generate-hint, evaluate-answer, generate-quiz,
 │   │                      save-progress
 │   └── README.md          Supabase setup guide
+├── .github/workflows/     CI, GitHub Pages deploy and Android APK build
+├── docs/SECURITY.md       Security review and accepted trade-offs
 ├── README.md
 └── AGENTS.md
 ```
