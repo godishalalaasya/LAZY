@@ -13,8 +13,12 @@ Step-by-step lessons · Visual whiteboard · Voice conversations · Learns from 
 ![Gemini](https://img.shields.io/badge/Gemini_API-4285F4?logo=google&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-Android_ready-5A0FC8?logo=pwa&logoColor=white)
 
+[![CI](https://github.com/godishalalaasya/LAZY/actions/workflows/ci.yml/badge.svg)](https://github.com/godishalalaasya/LAZY/actions/workflows/ci.yml)
+[![Deploy](https://github.com/godishalalaasya/LAZY/actions/workflows/deploy-pages.yml/badge.svg)](https://github.com/godishalalaasya/LAZY/actions/workflows/deploy-pages.yml)
+[![Release](https://img.shields.io/github/v/release/godishalalaasya/LAZY?label=release)](https://github.com/godishalalaasya/LAZY/releases/latest)
+
 **▶ Open the live web app:** <https://godishalalaasya.github.io/LAZY/>  
-**📱 Download the Android APK:** [Releases](https://github.com/godishalalaasya/LAZY/releases) (`app-debug.apk`)
+**📱 Download the Android APK:** [v1.0.0 `app-debug.apk`](https://github.com/godishalalaasya/LAZY/releases/download/v1.0.0/app-debug.apk)
 
 </div>
 
@@ -23,6 +27,7 @@ Step-by-step lessons · Visual whiteboard · Voice conversations · Learns from 
 ## Table of contents
 
 - [What is Study.AI?](#what-is-studyai)
+- [Quick start](#quick-start)
 - [Project status](#project-status)
 - [Features](#features)
 - [How a lesson works](#how-a-lesson-works)
@@ -33,6 +38,7 @@ Step-by-step lessons · Visual whiteboard · Voice conversations · Learns from 
 - [Project structure](#project-structure)
 - [Database](#database)
 - [Backend API](#backend-api)
+- [Release history](#release-history)
 - [License](#license)
 
 ---
@@ -44,6 +50,35 @@ Most AI chat tools hand you the answer. Study.AI is built to make you **understa
 It breaks a topic into small steps, explains each one in plain language, draws the maths on a whiteboard, asks you a question, checks your answer and gives hints instead of spoilers. You can talk to it by voice, or upload your own PDFs and textbook photos and learn directly from them.
 
 One codebase runs as a **website**, an **installable app (PWA)** and an **Android app**.
+
+<p align="center">
+  <a href="https://godishalalaasya.github.io/LAZY/">
+    <img src="docs/screenshots/home.jpg" alt="Study.AI home page" width="900">
+  </a>
+</p>
+
+---
+
+## Quick start
+
+### Just want to try it?
+
+1. **Open the website:** <https://godishalalaasya.github.io/LAZY/> — no account or setup needed.
+2. **Install it as an app:** tap **Install app** in the sidebar (Android/Chrome/Edge), or use Share → Add to Home Screen on iPhone/iPad.
+3. **Prefer Android?** Download [`app-debug.apk`](https://github.com/godishalalaasya/LAZY/releases/download/v1.0.0/app-debug.apk) from the v1.0.0 release and sideload it.
+
+The hosted site runs in **demo mode** (no Supabase keys are stored in the repository). Lessons, documents, quizzes and mastery work for the current tab using `sessionStorage`. To connect real accounts and Gemini, follow [Getting started](#getting-started).
+
+### Run the full app locally
+
+```bash
+git clone https://github.com/godishalalaasya/LAZY.git
+cd LAZY/frontend
+npm install
+npm run dev
+```
+
+Add the Supabase values from [step 2](#2-add-environment-variables) to use real accounts and AI; without them the app still runs in demo mode.
 
 ---
 
@@ -75,8 +110,8 @@ and accepted trade-offs are in [`docs/SECURITY.md`](./docs/SECURITY.md).
 
 ## Features
 
-This is the target feature set. See [Project status](#project-status) for what is
-live today.
+All features below are implemented and covered by the 12 completed phases. See
+[Project status](#project-status) for the current release.
 
 ### 🧑‍🏫 AI Tutor
 - Plans a lesson, then teaches one step at a time
@@ -280,6 +315,9 @@ Review RLS, secrets and input validation, add an app error boundary, write Vites
 - Node.js (LTS), npm and Git
 - A [Supabase](https://supabase.com) account
 - A Gemini API key from [Google AI Studio](https://aistudio.google.com)
+
+Only the local/self-hosted setup needs Supabase and Gemini. The hosted demo and
+the Android APK work without them.
 
 ### 1. Clone and install
 
@@ -722,6 +760,19 @@ The app uses `can_advance` to show a **Continue** button. `verdict` is one of
 `correct`, `partial` or `incorrect`; a partial answer can still advance when the
 core idea is sound. The UI adds the feedback to the chat and keeps the student
 on the step when it is not good enough.
+
+---
+
+## Release history
+
+| Release | Date | Highlights |
+| --- | --- | --- |
+| [v1.0.0](https://github.com/godishalalaasya/LAZY/releases/tag/v1.0.0) | 17 Dec 2026 | Live website + installable PWA, Android APK, security review, 68 tests and CI. **Latest** |
+| [v0.7.0](https://github.com/godishalalaasya/LAZY/releases/tag/v0.7.0) | 8 Dec 2026 | Document library, PDF/OCR extraction and tutor answers with page citations |
+
+The [v1.0.0 release](https://github.com/godishalalaasya/LAZY/releases/tag/v1.0.0)
+includes the debug-signed `app-debug.apk` (Android 8.0+). The web app is
+deployed automatically from `main` by GitHub Actions.
 
 ---
 
