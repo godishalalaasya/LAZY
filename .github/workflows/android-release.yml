@@ -37,8 +37,9 @@ jobs:
         # The ubuntu-latest runner already ships the Android SDK and sdkmanager.
         # Capacitor 9.2 compiles against API 37 (compileSdkVersion = 37).
         run: |
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
+          SDKMANAGER="$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/cmdline-tools/*/bin/sdkmanager | head -n 1)"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
 
       - name: Install frontend dependencies
         working-directory: frontend
